@@ -1,0 +1,2139 @@
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
+local Lighting = game:GetService("Lighting")
+local Stats = game:GetService("Stats")
+local VirtualUser = game:GetService("VirtualUser")
+
+local player = Players.LocalPlayer
+local pg = player:WaitForChild("PlayerGui")
+
+----------------------------------------------------------------
+-- تنظيف أي نسخة قديمة
+----------------------------------------------------------------
+local env = (getgenv and getgenv()) or _G
+if env.ColorMenuConns then
+    for _, c in ipairs(env.ColorMenuConns) do
+        pcall(function() c:Disconnect() end)
+    end
+end
+env.ColorMenuConns = {}
+env.ColorMenuToken = (env.ColorMenuToken or 0) + 1
+local myToken = env.ColorMenuToken
+local conns = env.ColorMenuConns
+
+local function track(c)
+    table.insert(conns, c)
+    return c
+end
+
+local holder = pg
+do
+    local ok, h = pcall(function() return gethui and gethui() end)
+    if ok and h then holder = h end
+end
+
+for _, p in ipairs({ holder, pg }) do
+    local o = p:FindFirstChild("ColorMenu")
+    if o then o:Destroy() end
+end
+
+local state = { speed = 16, speedTouched = false, infJump = false, pack = nil }
+
+----------------------------------------------------------------
+-- حفظ الإعدادات
+----------------------------------------------------------------
+local FILE = "ColorMenu_settings.json"
+local data = { binds = { menu = "RightShift" }, theme = 1, bg = 1, alpha = 0, sound = true }
+
+pcall(function()
+    if isfile and readfile and isfile(FILE) then
+        local d = HttpService:JSONDecode(readfile(FILE))
+        if type(d) == "table" then
+            if type(d.binds) == "table" then data.binds = d.binds end
+            data.theme = tonumber(d.theme) or 1
+            data.bg = tonumber(d.bg) or 1
+            data.alpha = tonumber(d.alpha) or 0
+            if d.sound ~= nil then data.sound = d.sound == true end
+        end
+    end
+end)
+
+local function save()
+    pcall(function()
+        if writefile then writefile(FILE, HttpService:JSONEncode(data)) end
+    end)
+end
+
+local saveToken = 0
+local function saveSoon()
+    saveToken += 1
+    local my = saveToken
+    task.delay(0.5, function()
+        if my == saveToken then save() end
+    end)
+end
+
+local binds = data.binds
+
+----------------------------------------------------------------
+-- بيانات المشيات والرقصات
+----------------------------------------------------------------
+local SLOTS = {
+    {"idle", "Animation1"}, {"idle", "Animation2"}, {"walk", "WalkAnim"},
+    {"run", "RunAnim"}, {"jump", "JumpAnim"}, {"fall", "FallAnim"}, {"climb", "ClimbAnim"},
+}
+
+local WALKS = {
+    {"نينجا",     {656117400, 656118341, 656121766, 656118852, 656117878, 656115606, 656114359}},
+    {"زومبي",     {616158929, 616160636, 616168032, 616163682, 616161997, 616157476, 616156119}},
+    {"روبوت",     {616088211, 616089559, 616095330, 616091570, 616090535, 616087089, 616086039}},
+    {"سباحة هوائية", {616006778, 616008087, 616013216, 616010382, 616008936, 616005863, 616003713}},
+    {"رائد فضاء", {891621366, 891633237, 891667138, 891636393, 891627522, 891617961, 891609353}},
+    {"كرتوني",    {742637544, 742638445, 742640026, 742638842, 742637942, 742637151, 742636889}},
+    {"فقاعات",    {910004836, 910009958, 910034870, 910025107, 910016857, 910001910, 909997997}},
+    {"أنيق",      {616136790, 616138447, 616146177, 616140816, 616139451, 616134815, 616133594}},
+    {"سوبرمان",   {616111295, 616113536, 616122287, 616117076, 616115533, 616108001, 616104706}},
+    {"فارس",      {657595757, 657568135, 657552124, 657564596, 658409194, 657600338, 658360781}},
+    {"ساحر",      {707742142, 707855907, 707897309, 707861613, 707853694, 707829716, 707826056}},
+    {"قرصان",     {750781874, 750782770, 750785693, 750783738, 750782230, 750780242, 750779899}},
+    {"لعبة",      {782841498, 782845736, 782843345, 782842708, 782847020, 782846423, 782843869}},
+    {"مصاص دماء", {1083445855, 1083450166, 1083473930, 1083462077, 1083455352, 1083443587, 1083439238}},
+    {"ذئب",       {1083195517, 1083214717, 1083178339, 1083216690, 1083218792, 1083189019, 1083182000}},
+    {"عجوز",      {845397899, 845400520, 845403856, 845386501, 845398858, 845396048, 845392038}},
+}
+
+local DANCES = {
+    {"رقصة 1", 507771019}, {"رقصة 2", 507776043}, {"رقصة 3", 507777268},
+    {"تلويح", 507770239}, {"إشارة", 507770453}, {"تشجيع", 507770677}, {"ضحك", 507770818},
+}
+
+----------------------------------------------------------------
+-- الثيمات
+----------------------------------------------------------------
+local RAINBOW = ColorSequence.new({
+    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 60, 60)),
+    ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 170, 40)),
+    ColorSequenceKeypoint.new(0.34, Color3.fromRGB(250, 235, 60)),
+    ColorSequenceKeypoint.new(0.51, Color3.fromRGB(60, 220, 100)),
+    ColorSequenceKeypoint.new(0.68, Color3.fromRGB(50, 170, 255)),
+    ColorSequenceKeypoint.new(0.85, Color3.fromRGB(160, 90, 255)),
+    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 60, 60)),
+})
+
+local function duo(a, b)
+    return ColorSequence.new(Color3.fromRGB(a[1], a[2], a[3]), Color3.fromRGB(b[1], b[2], b[3]))
+end
+
+local THEMES = {
+    {"رينبو",   RAINBOW, Color3.fromRGB(255, 120, 60)},
+    {"أزرق",    duo({40, 120, 255}, {90, 220, 255}),  Color3.fromRGB(50, 130, 255)},
+    {"وردي",    duo({255, 70, 160}, {255, 150, 210}), Color3.fromRGB(255, 80, 165)},
+    {"أخضر",    duo({40, 200, 100}, {150, 255, 150}), Color3.fromRGB(45, 200, 105)},
+    {"برتقالي", duo({255, 120, 30}, {255, 210, 70}),  Color3.fromRGB(255, 140, 40)},
+    {"بنفسجي",  duo({140, 70, 255}, {210, 150, 255}), Color3.fromRGB(150, 80, 255)},
+    {"أحمر",    duo({230, 40, 50}, {255, 120, 100}),  Color3.fromRGB(235, 55, 60)},
+}
+
+local BGS = {
+    {"داكن",      Color3.fromRGB(24, 24, 32)},
+    {"أسود",      Color3.fromRGB(8, 8, 10)},
+    {"كحلي",      Color3.fromRGB(14, 22, 48)},
+    {"بنفسجي غامق", Color3.fromRGB(32, 16, 48)},
+}
+
+local OFF_COLOR = Color3.fromRGB(90, 90, 110)
+local ON_COLOR = Color3.fromRGB(50, 200, 110)
+
+----------------------------------------------------------------
+-- أدوات مساعدة
+----------------------------------------------------------------
+local function getChar() return player.Character end
+local function getHum()
+    local c = getChar()
+    return c and c:FindFirstChildOfClass("Humanoid")
+end
+
+local function corner(obj, r)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, r)
+    c.Parent = obj
+    return c
+end
+
+local themed = {}
+
+local function themeStroke(obj, thickness)
+    local s = Instance.new("UIStroke")
+    s.Thickness = thickness
+    s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    s.Color = Color3.new(1, 1, 1)
+    s.Parent = obj
+    local g = Instance.new("UIGradient")
+    g.Color = RAINBOW
+    g.Parent = s
+    table.insert(themed, g)
+    return s
+end
+
+track(RunService.Heartbeat:Connect(function()
+    local rot = (os.clock() * 60) % 360
+    for _, g in ipairs(themed) do
+        if g.Parent then g.Rotation = rot end
+    end
+end))
+
+----------------------------------------------------------------
+-- الواجهة الأساسية
+----------------------------------------------------------------
+local gui = Instance.new("ScreenGui")
+gui.Name = "ColorMenu"
+gui.ResetOnSpawn = false
+gui.DisplayOrder = 999
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = holder
+
+-- صوت النقر (غيّر الـ ID لأي صوت تبيه)
+local CLICK_SOUND_ID = "rbxasset://sounds/button.wav"
+local clickSound = Instance.new("Sound")
+clickSound.Name = "Click"
+clickSound.SoundId = CLICK_SOUND_ID
+clickSound.Volume = 0.6
+clickSound.Parent = gui
+
+local function playClick()
+    if not data.sound then return end
+    pcall(function()
+        clickSound.TimePosition = 0
+        clickSound:Play()
+    end)
+end
+
+local cam = workspace.CurrentCamera
+local vp = cam and cam.ViewportSize or Vector2.new(800, 600)
+local FULL = UDim2.new(0, math.min(310, vp.X - 20), 0, math.min(440, vp.Y - 30))
+
+local frame = Instance.new("Frame")
+frame.AnchorPoint = Vector2.new(0.5, 0.5)
+frame.Position = UDim2.new(0.5, 0, 0.5, 0)
+frame.Size = UDim2.new(0, 0, 0, 0)
+frame.BackgroundColor3 = BGS[1][2]
+frame.BorderSizePixel = 0
+frame.ClipsDescendants = true
+frame.Visible = false
+frame.Active = true
+frame.Parent = gui
+corner(frame, 16)
+themeStroke(frame, 2.5)
+
+local function makeDraggable(handle, target)
+    local dragging, dragStart, startPos = false, nil, nil
+    local info = { moved = false }
+
+    track(handle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            info.moved = false
+            dragStart, startPos = input.Position, target.Position
+        end
+    end))
+
+    track(UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch) then
+            local d = input.Position - dragStart
+            if d.Magnitude > 8 then info.moved = true end
+            if info.moved then
+                target.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X,
+                    startPos.Y.Scale, startPos.Y.Offset + d.Y)
+            end
+        end
+    end))
+
+    track(UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end))
+
+    return info
+end
+
+local titleBar = Instance.new("Frame")
+titleBar.Size = UDim2.new(1, 0, 0, 44)
+titleBar.BackgroundTransparency = 1
+titleBar.Parent = frame
+makeDraggable(titleBar, frame)
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -100, 1, 0)
+title.Position = UDim2.new(0, 50, 0, 0)
+title.BackgroundTransparency = 1
+title.Text = "القائمة"
+title.TextColor3 = Color3.new(1, 1, 1)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 20
+title.Parent = titleBar
+do
+    local tg = Instance.new("UIGradient")
+    tg.Color = RAINBOW
+    tg.Parent = title
+    table.insert(themed, tg)
+end
+
+local backBtn = Instance.new("TextButton")
+backBtn.Size = UDim2.new(0, 32, 0, 32)
+backBtn.Position = UDim2.new(0, 8, 0, 6)
+backBtn.BackgroundColor3 = Color3.fromRGB(50, 150, 255)
+backBtn.BorderSizePixel = 0
+backBtn.Text = "<"
+backBtn.TextColor3 = Color3.new(1, 1, 1)
+backBtn.Font = Enum.Font.GothamBold
+backBtn.TextSize = 18
+backBtn.Visible = false
+backBtn.Parent = titleBar
+corner(backBtn, 9)
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 32, 0, 32)
+closeBtn.Position = UDim2.new(1, -40, 0, 6)
+closeBtn.BackgroundColor3 = Color3.fromRGB(235, 70, 80)
+closeBtn.BorderSizePixel = 0
+closeBtn.Text = "X"
+closeBtn.TextColor3 = Color3.new(1, 1, 1)
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 15
+closeBtn.Parent = titleBar
+corner(closeBtn, 9)
+
+local content = Instance.new("Frame")
+content.Position = UDim2.new(0, 10, 0, 50)
+content.Size = UDim2.new(1, -20, 1, -86)
+content.BackgroundTransparency = 1
+content.ClipsDescendants = true
+content.Parent = frame
+
+local status = Instance.new("TextLabel")
+status.Size = UDim2.new(1, -20, 0, 26)
+status.Position = UDim2.new(0, 10, 1, -30)
+status.BackgroundTransparency = 1
+status.Text = ""
+status.TextColor3 = Color3.fromRGB(200, 200, 215)
+status.Font = Enum.Font.GothamMedium
+status.TextSize = 14
+status.Parent = frame
+
+local statusToken = 0
+local function notify(msg)
+    statusToken += 1
+    local my = statusToken
+    status.Text = msg
+    task.delay(3, function()
+        if statusToken == my then status.Text = "" end
+    end)
+end
+
+local pages, currentPage = {}, nil
+local function makePage(name)
+    local p = Instance.new("ScrollingFrame")
+    p.Size = UDim2.new(1, 0, 1, 0)
+    p.BackgroundTransparency = 1
+    p.BorderSizePixel = 0
+    p.ScrollBarThickness = 4
+    p.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    p.CanvasSize = UDim2.new(0, 0, 0, 0)
+    p.Visible = false
+    p.Parent = content
+    local l = Instance.new("UIListLayout")
+    l.Padding = UDim.new(0, 8)
+    l.SortOrder = Enum.SortOrder.LayoutOrder
+    l.Parent = p
+    local pad = Instance.new("UIPadding")
+    pad.PaddingRight = UDim.new(0, 6)
+    pad.PaddingTop = UDim.new(0, 2)
+    pad.Parent = p
+    pages[name] = p
+    return p
+end
+
+local titles = {
+    main = "القائمة", dances = "الرقصات", walks = "المشيات", settings = "الإعدادات",
+    keys = "أزرار الكيبورد", players = "إخفاء لاعب", dev = "المطورين", plist = "اللاعبين", cp = "نقطة الحفظ",
+}
+local parentOf = { cp = "main", plist = "main", dev = "main", dances = "main", walks = "main", settings = "main", players = "main", keys = "settings" }
+
+local function showPage(name)
+    for n, p in pairs(pages) do
+        if n ~= name then p.Visible = false end
+    end
+    local p = pages[name]
+    p.Position = UDim2.new(0.25, 0, 0, 0)
+    p.Visible = true
+    TweenService:Create(p, TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
+        { Position = UDim2.new(0, 0, 0, 0) }):Play()
+    currentPage = name
+    title.Text = titles[name]
+    backBtn.Visible = name ~= "main"
+end
+
+local colorIndex = 0
+
+-- ألوان زاهية ومتباينة، كل زر ياخذ اللون اللي بعده
+local PALETTE = {
+    Color3.fromRGB(40, 200, 80),    -- أخضر
+    Color3.fromRGB(235, 55, 65),    -- أحمر
+    Color3.fromRGB(155, 75, 245),   -- بنفسجي
+    Color3.fromRGB(50, 195, 255),   -- أزرق فاتح
+    Color3.fromRGB(35, 85, 225),    -- أزرق غامق
+    Color3.fromRGB(255, 140, 30),   -- برتقالي
+    Color3.fromRGB(255, 75, 165),   -- وردي
+    Color3.fromRGB(20, 205, 185),   -- تركوازي
+    Color3.fromRGB(240, 180, 20),   -- ذهبي
+    Color3.fromRGB(140, 210, 35),   -- ليموني
+    Color3.fromRGB(200, 35, 100),   -- عنابي
+}
+local palIndex = 0
+local function nextColor()
+    palIndex += 1
+    return PALETTE[(palIndex - 1) % #PALETTE + 1]
+end
+
+-- fixed = true يعني استخدم اللون الممرَّر بدل لون تلقائي (مثل أزرار معاينة الثيمات)
+local function makeButton(parent, text, color, callback, fixed)
+    colorIndex += 1
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, 0, 0, 42)
+    b.BackgroundColor3 = (fixed and color) or nextColor()
+    b.BorderSizePixel = 0
+    b.Text = text
+    b.TextColor3 = Color3.new(1, 1, 1)
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 16
+    b.TextWrapped = true
+    b.TextStrokeTransparency = 0.65
+    b.AutoButtonColor = true
+    b.LayoutOrder = colorIndex
+    b.Parent = parent
+    corner(b, 11)
+    b.Activated:Connect(function()
+        playClick()
+        local ok, err = pcall(callback, b)
+        if not ok then
+            warn("[Menu] خطأ في الزر '" .. tostring(text) .. "': " .. tostring(err))
+            notify("صار خطأ، شوف الـ Console")
+        end
+    end)
+    return b
+end
+
+-- زر تشغيل/إيقاف موحّد. يرجع الزر + دالة toggle(قيمة اختيارية)
+local function makeToggle(parent, label, initial, onChange)
+    local on = initial or false
+    local btn
+
+    -- لونه الخاص وهو طافي (بدون الأخضر والليموني عشان ما يلتبس)، ويصير أخضر لما يشتغل
+    local offColor = nextColor()
+    while offColor == PALETTE[1] or offColor == PALETTE[10] do
+        offColor = nextColor()
+    end
+    local onColor = ON_COLOR
+
+    local function refresh()
+        btn.Text = label .. ": " .. (on and "شغّال" or "طافي")
+        TweenService:Create(btn, TweenInfo.new(0.25), {
+            BackgroundColor3 = on and onColor or offColor
+        }):Play()
+    end
+
+    local function toggle(v)
+        if v == nil then v = not on end
+        on = v
+        refresh()
+        onChange(on)
+    end
+
+    btn = makeButton(parent, label, offColor, function() toggle() end, true)
+    refresh()
+    return btn, toggle
+end
+
+local function makeLabel(parent, text)
+    colorIndex += 1
+    local l = Instance.new("TextLabel")
+    l.Size = UDim2.new(1, 0, 0, 24)
+    l.BackgroundTransparency = 1
+    l.Text = text
+    l.TextColor3 = Color3.fromRGB(190, 190, 210)
+    l.Font = Enum.Font.GothamBold
+    l.TextSize = 14
+    l.TextWrapped = true
+    l.LayoutOrder = colorIndex
+    l.Parent = parent
+    return l
+end
+
+local function makeSlider(parent, name, min, max, default, onChange)
+    colorIndex += 1
+    local holderF = Instance.new("Frame")
+    holderF.Size = UDim2.new(1, 0, 0, 62)
+    holderF.BackgroundColor3 = Color3.fromRGB(40, 40, 54)
+    holderF.BorderSizePixel = 0
+    holderF.LayoutOrder = colorIndex
+    holderF.Parent = parent
+    corner(holderF, 11)
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(1, -16, 0, 24)
+    label.Position = UDim2.new(0, 8, 0, 4)
+    label.BackgroundTransparency = 1
+    label.TextColor3 = Color3.new(1, 1, 1)
+    label.Font = Enum.Font.GothamBold
+    label.TextSize = 15
+    label.Parent = holderF
+
+    local bar = Instance.new("Frame")
+    bar.Size = UDim2.new(1, -28, 0, 10)
+    bar.Position = UDim2.new(0, 14, 0, 40)
+    bar.BackgroundColor3 = Color3.fromRGB(70, 70, 90)
+    bar.BorderSizePixel = 0
+    bar.Parent = holderF
+    corner(bar, 5)
+
+    local fill = Instance.new("Frame")
+    fill.BackgroundColor3 = Color3.new(1, 1, 1)
+    fill.BorderSizePixel = 0
+    fill.Parent = bar
+    corner(fill, 5)
+    local fg = Instance.new("UIGradient")
+    fg.Color = RAINBOW
+    fg.Parent = fill
+    table.insert(themed, fg)
+
+    local knob = Instance.new("Frame")
+    knob.Size = UDim2.new(0, 22, 0, 22)
+    knob.AnchorPoint = Vector2.new(0.5, 0.5)
+    knob.Position = UDim2.new(1, 0, 0.5, 0)
+    knob.BackgroundColor3 = Color3.new(1, 1, 1)
+    knob.BorderSizePixel = 0
+    knob.Parent = fill
+    corner(knob, 11)
+
+    local function visual(value)
+        value = math.clamp(value, min, max)
+        fill.Size = UDim2.new((value - min) / (max - min), 0, 1, 0)
+        label.Text = name .. ": " .. value
+    end
+    visual(default)
+
+    local dragging = false
+
+    local function update(x)
+        local rel = math.clamp((x - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
+        local value = math.floor(min + (max - min) * rel + 0.5)
+        visual(value)
+        onChange(value)
+    end
+
+    local function begin(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            parent.ScrollingEnabled = false
+            update(input.Position.X)
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                    parent.ScrollingEnabled = true
+                end
+            end)
+        end
+    end
+    bar.InputBegan:Connect(begin)
+    knob.InputBegan:Connect(begin)
+    holderF.InputBegan:Connect(begin)
+
+    track(UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+            or input.UserInputType == Enum.UserInputType.Touch) then
+            update(input.Position.X)
+        end
+    end))
+    track(UserInputService.InputEnded:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch) then
+            dragging = false
+            parent.ScrollingEnabled = true
+        end
+    end))
+
+    return visual
+end
+
+----------------------------------------------------------------
+-- السرعة
+----------------------------------------------------------------
+local speedVisual
+
+local function setSpeed(v)
+    v = math.clamp(v, 16, 100)
+    state.speed = v
+    state.speedTouched = true
+    local hum = getHum()
+    if hum then hum.WalkSpeed = v end
+    if speedVisual then speedVisual(v) end
+end
+
+local function hookHumanoid(char)
+    local hum = char:WaitForChild("Humanoid")
+    if state.speedTouched then hum.WalkSpeed = state.speed end
+    track(hum:GetPropertyChangedSignal("WalkSpeed"):Connect(function()
+        if state.speedTouched and hum.WalkSpeed ~= state.speed then
+            hum.WalkSpeed = state.speed
+        end
+    end))
+end
+
+----------------------------------------------------------------
+-- النط اللانهائي
+----------------------------------------------------------------
+track(UserInputService.JumpRequest:Connect(function()
+    if state.infJump then
+        local hum = getHum()
+        if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+    end
+end))
+
+----------------------------------------------------------------
+-- الرقصات
+----------------------------------------------------------------
+local currentTrack
+
+local function stopDance()
+    if currentTrack then
+        currentTrack:Stop()
+        currentTrack = nil
+    end
+end
+
+local function playAnim(id)
+    local hum = getHum()
+    if not hum then return end
+    if hum.RigType ~= Enum.HumanoidRigType.R15 then
+        notify("الرقصات تشتغل مع R15 فقط")
+        return
+    end
+    local animator = hum:FindFirstChildOfClass("Animator")
+    if not animator then
+        animator = Instance.new("Animator")
+        animator.Parent = hum
+    end
+    stopDance()
+    local anim = Instance.new("Animation")
+    anim.AnimationId = "rbxassetid://" .. id
+    local ok, trackObj = pcall(function() return animator:LoadAnimation(anim) end)
+    if ok and trackObj then
+        trackObj.Priority = Enum.AnimationPriority.Action
+        trackObj.Looped = true
+        trackObj:Play()
+        currentTrack = trackObj
+    else
+        notify("ما قدرت أشغل الحركة")
+    end
+end
+
+track(RunService.Heartbeat:Connect(function()
+    if currentTrack then
+        local hum = getHum()
+        if hum and hum.MoveDirection.Magnitude > 0 then stopDance() end
+    end
+end))
+
+----------------------------------------------------------------
+-- المشيات
+----------------------------------------------------------------
+local defaults = setmetatable({}, { __mode = "k" })
+
+local function applyPack(packData)
+    local char = getChar()
+    local animate = char and char:FindFirstChild("Animate")
+    if not animate then
+        notify("ما لقيت سكربت الحركة (Animate)")
+        return false
+    end
+
+    if not defaults[char] then
+        local snap = {}
+        for i, slot in ipairs(SLOTS) do
+            local f = animate:FindFirstChild(slot[1])
+            local a = f and f:FindFirstChild(slot[2])
+            snap[i] = a and a.AnimationId
+        end
+        defaults[char] = snap
+    end
+
+    animate.Disabled = true
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    local animator = hum and hum:FindFirstChildOfClass("Animator")
+    if animator then
+        for _, t in ipairs(animator:GetPlayingAnimationTracks()) do t:Stop() end
+    end
+
+    for i, slot in ipairs(SLOTS) do
+        local f = animate:FindFirstChild(slot[1])
+        local a = f and f:FindFirstChild(slot[2])
+        if a then
+            if type(packData[i]) == "number" then
+                a.AnimationId = "rbxassetid://" .. packData[i]
+            elseif type(packData[i]) == "string" then
+                a.AnimationId = packData[i]
+            end
+        end
+    end
+    animate.Disabled = false
+    return true
+end
+
+local function resetWalk()
+    local char = getChar()
+    local snap = char and defaults[char]
+    state.pack = nil
+    if snap then applyPack(snap) end
+    notify("رجعت المشية الافتراضية")
+end
+
+----------------------------------------------------------------
+-- تقليل الجرافيك
+----------------------------------------------------------------
+local perf = { on = false, orig = setmetatable({}, { __mode = "k" }), quality = nil, conns = {} }
+
+local function remember(inst, prop)
+    local t = perf.orig[inst]
+    if not t then
+        t = {}
+        perf.orig[inst] = t
+    end
+    if t[prop] == nil then t[prop] = inst[prop] end
+end
+
+local function setProp(inst, prop, value)
+    pcall(function()
+        remember(inst, prop)
+        inst[prop] = value
+    end)
+end
+
+local function lowerInstance(v)
+    if v:IsDescendantOf(gui) then return end
+    if v:IsA("ParticleEmitter") or v:IsA("Trail") or v:IsA("Smoke") or v:IsA("Fire")
+        or v:IsA("Sparkles") or v:IsA("Beam") then
+        setProp(v, "Enabled", false)
+    elseif v:IsA("PostEffect") then
+        setProp(v, "Enabled", false)
+    elseif v:IsA("BasePart") and not v:IsA("Terrain") then
+        setProp(v, "Material", Enum.Material.SmoothPlastic)
+        setProp(v, "Reflectance", 0)
+        setProp(v, "CastShadow", false)
+    end
+end
+
+local function enablePerf()
+    perf.on = true
+    pcall(function()
+        perf.quality = settings().Rendering.QualityLevel
+        settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+    end)
+    setProp(Lighting, "GlobalShadows", false)
+
+    local terrain = workspace:FindFirstChildOfClass("Terrain")
+    if terrain then
+        setProp(terrain, "WaterWaveSize", 0)
+        setProp(terrain, "WaterWaveSpeed", 0)
+        setProp(terrain, "WaterReflectance", 0)
+    end
+
+    table.insert(perf.conns, workspace.DescendantAdded:Connect(function(v)
+        if perf.on then lowerInstance(v) end
+    end))
+    table.insert(perf.conns, Lighting.DescendantAdded:Connect(function(v)
+        if perf.on then lowerInstance(v) end
+    end))
+
+    task.spawn(function()
+        local n = 0
+        for _, v in ipairs(Lighting:GetDescendants()) do
+            if not perf.on then return end
+            lowerInstance(v)
+        end
+        for _, v in ipairs(workspace:GetDescendants()) do
+            if not perf.on then return end
+            lowerInstance(v)
+            n += 1
+            if n % 300 == 0 then task.wait() end
+        end
+    end)
+end
+
+local function disablePerf()
+    perf.on = false
+    for _, c in ipairs(perf.conns) do c:Disconnect() end
+    perf.conns = {}
+    for inst, props in pairs(perf.orig) do
+        for prop, value in pairs(props) do
+            pcall(function() inst[prop] = value end)
+        end
+    end
+    perf.orig = setmetatable({}, { __mode = "k" })
+    if perf.quality then
+        pcall(function() settings().Rendering.QualityLevel = perf.quality end)
+    end
+end
+
+----------------------------------------------------------------
+-- الأفتار: بدون راس + رجل مقطوعة
+----------------------------------------------------------------
+local av = { headless = false, korblox = false, orig = {}, origChar = nil }
+local legNames = { "RightUpperLeg", "RightLowerLeg", "RightFoot", "Right Leg" }
+
+local function applyHeadless(char, on)
+    local head = char and char:FindFirstChild("Head")
+    if not head then return end
+    head.Transparency = on and 1 or 0
+    for _, d in ipairs(head:GetChildren()) do
+        if d:IsA("Decal") then d.Transparency = on and 1 or 0 end
+    end
+end
+
+local function saveOrigLegs(char)
+    av.orig = {}
+    for _, n in ipairs(legNames) do
+        local p = char:FindFirstChild(n)
+        if p then
+            local o = { Transparency = p.Transparency }
+            if p:IsA("MeshPart") then
+                o.MeshId = p.MeshId
+                o.TextureID = p.TextureID
+            end
+            av.orig[n] = o
+        end
+    end
+end
+
+local function applyKorblox(char, on)
+    if not char then return end
+    if av.origChar ~= char then
+        saveOrigLegs(char)
+        av.origChar = char
+    end
+    if on then
+        local ok = pcall(function()
+            local u = char.RightUpperLeg
+            local l = char.RightLowerLeg
+            local f = char.RightFoot
+            u.MeshId = "http://www.roblox.com/asset/?id=902942096"
+            u.TextureID = "http://roblox.com/asset/?id=902843398"
+            l.MeshId = "http://www.roblox.com/asset/?id=902942093"
+            l.Transparency = 1
+            f.MeshId = "http://www.roblox.com/asset/?id=902942089"
+            f.Transparency = 1
+        end)
+        if not ok then
+            for _, n in ipairs(legNames) do
+                local p = char:FindFirstChild(n)
+                if p then p.Transparency = 1 end
+            end
+        end
+    else
+        for n, o in pairs(av.orig) do
+            local p = char:FindFirstChild(n)
+            if p then
+                for prop, v in pairs(o) do pcall(function() p[prop] = v end) end
+            end
+        end
+    end
+end
+
+local function applyAvatar(char)
+    applyHeadless(char, av.headless)
+    if av.korblox then applyKorblox(char, true) end
+end
+
+----------------------------------------------------------------
+-- إخفاء اللاعبين (عندك أنت بس)
+----------------------------------------------------------------
+local hide = { map = {}, allMode = false, orig = setmetatable({}, { __mode = "k" }) }
+local refreshPlayers -- تتعرف لاحقًا
+
+local function setHidden(v, on)
+    if v:IsA("BasePart") then
+        v.LocalTransparencyModifier = on and 1 or 0
+        return
+    end
+
+    local prop, hiddenValue
+    if v:IsA("Decal") then
+        prop, hiddenValue = "Transparency", 1
+    elseif v:IsA("BillboardGui") or v:IsA("ParticleEmitter") or v:IsA("Trail")
+        or v:IsA("Beam") or v:IsA("Fire") or v:IsA("Smoke") or v:IsA("Sparkles") then
+        prop, hiddenValue = (v:IsA("BillboardGui") and "Enabled" or "Enabled"), false
+    elseif v:IsA("Humanoid") then
+        prop, hiddenValue = "DisplayDistanceType", Enum.HumanoidDisplayDistanceType.None
+    else
+        return
+    end
+
+    if on then
+        if hide.orig[v] == nil then hide.orig[v] = v[prop] end
+        v[prop] = hiddenValue
+    elseif hide.orig[v] ~= nil then
+        v[prop] = hide.orig[v]
+        hide.orig[v] = nil
+    end
+end
+
+local function applyHide(plr)
+    local char = plr.Character
+    if not char then return end
+    local on = hide.map[plr.UserId] == true
+    for _, v in ipairs(char:GetDescendants()) do
+        pcall(setHidden, v, on)
+    end
+end
+
+local function setPlayerHidden(plr, on)
+    hide.map[plr.UserId] = on or nil
+    applyHide(plr)
+end
+
+local function otherPlayers()
+    local t = {}
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player then t[#t + 1] = p end
+    end
+    return t
+end
+
+local function setAllHidden(on)
+    hide.allMode = on
+    for _, p in ipairs(otherPlayers()) do setPlayerHidden(p, on) end
+    if refreshPlayers then refreshPlayers() end
+end
+
+local function toggleAllHidden()
+    local list = otherPlayers()
+    if #list == 0 then
+        notify("ما فيه لاعبين ثانيين")
+        return
+    end
+    local anyVisible = false
+    for _, p in ipairs(list) do
+        if not hide.map[p.UserId] then anyVisible = true break end
+    end
+    setAllHidden(anyVisible)
+    notify(anyVisible and "تم إخفاء كل اللاعبين" or "تم إظهار كل اللاعبين")
+end
+
+-- يراقب شخصية اللاعب عشان أي جزء جديد (اكسسوارات/أدوات) يتخفى
+local function watchPlayer(plr)
+    if plr == player then return end
+    local function onChar(char)
+        if hide.map[plr.UserId] then applyHide(plr) end
+        track(char.DescendantAdded:Connect(function(v)
+            if hide.map[plr.UserId] then pcall(setHidden, v, true) end
+        end))
+    end
+    track(plr.CharacterAdded:Connect(onChar))
+    if plr.Character then onChar(plr.Character) end
+end
+
+for _, p in ipairs(Players:GetPlayers()) do watchPlayer(p) end
+
+track(Players.PlayerAdded:Connect(function(p)
+    if hide.allMode then hide.map[p.UserId] = true end
+    watchPlayer(p)
+    if refreshPlayers then refreshPlayers() end
+end))
+
+track(Players.PlayerRemoving:Connect(function(p)
+    hide.map[p.UserId] = nil
+    task.delay(0.2, function()
+        if refreshPlayers then refreshPlayers() end
+    end)
+end))
+
+----------------------------------------------------------------
+-- الطيران (جوال / ايباد / كمبيوتر)
+----------------------------------------------------------------
+local fly = { on = false, speed = 50, bv = nil, bg = nil, conn = nil, up = false, down = false, controls = nil }
+
+-- أزرار الطلوع والنزول للأجهزة اللمسية
+local flyUI = Instance.new("Frame")
+flyUI.Name = "FlyUI"
+flyUI.Size = UDim2.new(0, 64, 0, 140)
+flyUI.Position = UDim2.new(1, -90, 0.5, -70)
+flyUI.BackgroundTransparency = 1
+flyUI.Visible = false
+flyUI.Parent = gui
+
+local function isPress(input)
+    return input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch
+end
+
+local function flyHoldButton(text, y, key)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(0, 64, 0, 64)
+    b.Position = UDim2.new(0, 0, 0, y)
+    b.BackgroundColor3 = Color3.fromRGB(24, 24, 32)
+    b.BackgroundTransparency = 0.25
+    b.BorderSizePixel = 0
+    b.Text = text
+    b.TextColor3 = Color3.new(1, 1, 1)
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 28
+    b.AutoButtonColor = false
+    b.Parent = flyUI
+    corner(b, 32)
+    themeStroke(b, 2.5)
+
+    b.InputBegan:Connect(function(input)
+        if isPress(input) then
+            fly[key] = true
+            b.BackgroundTransparency = 0
+        end
+    end)
+    b.InputEnded:Connect(function(input)
+        if isPress(input) then
+            fly[key] = false
+            b.BackgroundTransparency = 0.25
+        end
+    end)
+    return b
+end
+
+local flyUpBtn = flyHoldButton("▲", 0, "up")
+local flyDownBtn = flyHoldButton("▼", 76, "down")
+
+-- لو الماوس انرفع خارج الزر
+track(UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        fly.up, fly.down = false, false
+        flyUpBtn.BackgroundTransparency = 0.25
+        flyDownBtn.BackgroundTransparency = 0.25
+    end
+end))
+
+local function getControls()
+    if fly.controls == nil then
+        fly.controls = false
+        pcall(function()
+            local scripts = player:WaitForChild("PlayerScripts", 3)
+            local pm = scripts and scripts:WaitForChild("PlayerModule", 3)
+            if pm then fly.controls = require(pm):GetControls() end
+        end)
+    end
+    return fly.controls or nil
+end
+
+-- اتجاه الحركة نسبةً للكاميرا (يشتغل مع الجويستيك واللمس والكيبورد والذراع)
+local function moveInput(hum, cf)
+    local look, right = cf.LookVector, cf.RightVector
+    local controls = getControls()
+    if controls then
+        local ok, mv = pcall(function() return controls:GetMoveVector() end)
+        if ok and mv then
+            return look * (-mv.Z) + right * mv.X
+        end
+    end
+    local md = hum.MoveDirection
+    if md.Magnitude <= 0 then return Vector3.zero end
+    local flatLook = Vector3.new(look.X, 0, look.Z)
+    local flatRight = Vector3.new(right.X, 0, right.Z)
+    local f = flatLook.Magnitude > 0.01 and md:Dot(flatLook.Unit) or 0
+    local r = flatRight.Magnitude > 0.01 and md:Dot(flatRight.Unit) or 0
+    return look * f + right * r
+end
+
+local function disableFly()
+    fly.on = false
+    fly.up, fly.down = false, false
+    if fly.conn then
+        fly.conn:Disconnect()
+        fly.conn = nil
+    end
+    if fly.bv then fly.bv:Destroy() fly.bv = nil end
+    if fly.bg then fly.bg:Destroy() fly.bg = nil end
+    flyUI.Visible = false
+    local hum = getHum()
+    if hum then hum.PlatformStand = false end
+end
+
+local function enableFly()
+    local char = getChar()
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    local hum = getHum()
+    if not (root and hum) then
+        notify("ما لقيت الشخصية")
+        return false
+    end
+
+    disableFly()
+    getControls()
+
+    local bv = Instance.new("BodyVelocity")
+    bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+    bv.Velocity = Vector3.zero
+    bv.Parent = root
+
+    local bg = Instance.new("BodyGyro")
+    bg.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+    bg.P = 9e4
+    bg.D = 1000
+    bg.CFrame = root.CFrame
+    bg.Parent = root
+
+    fly.bv, fly.bg, fly.on = bv, bg, true
+    hum.PlatformStand = true
+    flyUI.Visible = UserInputService.TouchEnabled
+
+    fly.conn = RunService.Heartbeat:Connect(function(dt)
+        local cam = workspace.CurrentCamera
+        if not (cam and root.Parent and hum.Parent) then return end
+
+        hum.PlatformStand = true
+
+        local cf = cam.CFrame
+        local look = cf.LookVector
+        local flatLook = Vector3.new(look.X, 0, look.Z)
+
+        local dir = moveInput(hum, cf)
+
+        local typing = UserInputService:GetFocusedTextBox() ~= nil
+        local vert = 0
+        if fly.up then vert += 1 end
+        if fly.down then vert -= 1 end
+        if not typing then
+            if UserInputService:IsKeyDown(Enum.KeyCode.Space)
+                or UserInputService:IsKeyDown(Enum.KeyCode.E) then vert += 1 end
+            if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl)
+                or UserInputService:IsKeyDown(Enum.KeyCode.Q) then vert -= 1 end
+        end
+        dir += Vector3.new(0, math.clamp(vert, -1, 1), 0)
+        if dir.Magnitude > 1 then dir = dir.Unit end
+
+        local speed = fly.speed
+        if not typing and UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) then
+            speed *= 2
+        end
+
+        -- تسارع وتباطؤ ناعم
+        local alpha = 1 - math.exp(-dt * 10)
+        bv.Velocity = bv.Velocity:Lerp(dir * speed, alpha)
+
+        -- الشخصية تواجه اتجاه الكاميرا وتميل شوي مع الحركة
+        if flatLook.Magnitude > 0.01 then
+            local fwd = bv.Velocity:Dot(flatLook.Unit)
+            local tilt = math.rad(math.clamp(fwd / math.max(fly.speed, 1) * 30, -30, 30))
+            bg.CFrame = CFrame.lookAt(root.Position, root.Position + flatLook) * CFrame.Angles(-tilt, 0, 0)
+        end
+    end)
+    return true
+end
+
+----------------------------------------------------------------
+-- اختراق الجدران
+----------------------------------------------------------------
+local noclip = { on = false, conn = nil, orig = setmetatable({}, { __mode = "k" }) }
+
+local function disableNoclip()
+    noclip.on = false
+    if noclip.conn then
+        noclip.conn:Disconnect()
+        noclip.conn = nil
+    end
+    for part, was in pairs(noclip.orig) do
+        if was and part.Parent then
+            pcall(function() part.CanCollide = true end)
+        end
+    end
+    noclip.orig = setmetatable({}, { __mode = "k" })
+end
+
+local function enableNoclip()
+    disableNoclip()
+    noclip.on = true
+    noclip.conn = RunService.Stepped:Connect(function()
+        local char = getChar()
+        if not char then return end
+        for _, v in ipairs(char:GetDescendants()) do
+            if v:IsA("BasePart") and v.CanCollide then
+                noclip.orig[v] = true
+                v.CanCollide = false
+            end
+        end
+    end)
+end
+
+----------------------------------------------------------------
+-- نقطة الحفظ
+----------------------------------------------------------------
+local checkpoint = nil
+
+local function getRoot()
+    local char = getChar()
+    return char and char:FindFirstChild("HumanoidRootPart")
+end
+
+local function saveCheckpoint()
+    local root = getRoot()
+    if not root then
+        notify("ما لقيت الشخصية")
+        return
+    end
+    checkpoint = root.CFrame
+    notify("تم حفظ المكان")
+end
+
+local function gotoCheckpoint()
+    local root = getRoot()
+    if not checkpoint then
+        notify("ما حفظت مكان للحين")
+        return
+    end
+    if not root then
+        notify("ما لقيت الشخصية")
+        return
+    end
+    root.CFrame = checkpoint
+    root.AssemblyLinearVelocity = Vector3.zero
+    notify("رجعت للمكان المحفوظ")
+end
+
+local function removeCheckpoint()
+    if not checkpoint then
+        notify("ما فيه مكان محفوظ")
+        return
+    end
+    checkpoint = nil
+    notify("تم إزالة المكان المحفوظ")
+end
+
+----------------------------------------------------------------
+-- انتقال ومشاهدة اللاعبين
+----------------------------------------------------------------
+local refreshList -- تتعرف لاحقًا
+local spectate = { target = nil }
+
+local function teleportTo(plr)
+    local root = getRoot()
+    local tChar = plr.Character
+    local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
+    if not (root and tRoot) then
+        notify("ما قدرت أنتقل له")
+        return
+    end
+    root.CFrame = tRoot.CFrame * CFrame.new(0, 0, 3)
+    root.AssemblyLinearVelocity = Vector3.zero
+    notify("انتقلت إلى " .. plr.DisplayName)
+end
+
+local function stopSpectate(silent)
+    local had = spectate.target ~= nil
+    spectate.target = nil
+    local cam = workspace.CurrentCamera
+    local hum = getHum()
+    if cam and hum then cam.CameraSubject = hum end
+    if had and not silent then notify("وقفت المشاهدة") end
+    if refreshList then pcall(refreshList) end
+end
+
+local function startSpectate(plr)
+    local hum = plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
+    local cam = workspace.CurrentCamera
+    if not (hum and cam) then
+        notify("ما قدرت أشاهده")
+        return
+    end
+    spectate.target = plr
+    cam.CameraSubject = hum
+    notify("تشاهد " .. plr.DisplayName)
+    if refreshList then pcall(refreshList) end
+end
+
+-- يتابع اللاعب حتى لو مات ورجع
+track(RunService.Heartbeat:Connect(function()
+    local t = spectate.target
+    if not t then return end
+    local cam = workspace.CurrentCamera
+    local hum = t.Character and t.Character:FindFirstChildOfClass("Humanoid")
+    if cam and hum and cam.CameraSubject ~= hum then
+        cam.CameraSubject = hum
+    end
+end))
+
+----------------------------------------------------------------
+-- إظهار كل اللاعبين (أخضر ويبان من ورا الجدران)
+----------------------------------------------------------------
+local esp = { on = false, map = {} }
+
+function esp.clear(plr)
+    local h = esp.map[plr.UserId]
+    if h then
+        pcall(function() h:Destroy() end)
+        esp.map[plr.UserId] = nil
+    end
+end
+
+function esp.add(plr)
+    if plr == player or not esp.on then return end
+    local char = plr.Character
+    if not char then return end
+    esp.clear(plr)
+
+    local h = Instance.new("Highlight")
+    h.Name = "ColorMenuESP"
+    h.FillColor = Color3.fromRGB(0, 255, 80)
+    h.OutlineColor = Color3.fromRGB(0, 255, 80)
+    h.FillTransparency = 0.5
+    h.OutlineTransparency = 0
+    h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    h.Adornee = char
+    h.Parent = char
+    esp.map[plr.UserId] = h
+end
+
+function esp.set(on)
+    esp.on = on
+    if on then
+        for _, p in ipairs(otherPlayers()) do esp.add(p) end
+    else
+        for _, h in pairs(esp.map) do
+            pcall(function() h:Destroy() end)
+        end
+        esp.map = {}
+    end
+end
+
+local function watchEsp(plr)
+    if plr == player then return end
+    track(plr.CharacterAdded:Connect(function()
+        task.wait(0.5)
+        esp.add(plr)
+    end))
+end
+for _, p in ipairs(Players:GetPlayers()) do watchEsp(p) end
+track(Players.PlayerAdded:Connect(watchEsp))
+track(Players.PlayerRemoving:Connect(function(p) esp.clear(p) end))
+
+-- يرجّع الإطار لو اللعبة شالته
+task.spawn(function()
+    while env.ColorMenuToken == myToken do
+        task.wait(1)
+        if esp.on then
+            for _, p in ipairs(otherPlayers()) do
+                local h = esp.map[p.UserId]
+                if p.Character and (not h or h.Parent ~= p.Character) then
+                    esp.add(p)
+                end
+            end
+        end
+    end
+end)
+
+----------------------------------------------------------------
+-- الثيمات والخلفية
+----------------------------------------------------------------
+local function applyTheme(i)
+    data.theme = i
+    for _, g in ipairs(themed) do
+        if g.Parent then g.Color = THEMES[i][2] end
+    end
+end
+
+local openBtn
+
+local function applyBg(i)
+    data.bg = i
+    frame.BackgroundColor3 = BGS[i][2]
+    if openBtn then openBtn.BackgroundColor3 = BGS[i][2] end
+end
+
+----------------------------------------------------------------
+-- إلغاء التحميل
+----------------------------------------------------------------
+local function unload()
+    env.ColorMenuToken += 1
+    for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
+    env.ColorMenuConns = {}
+
+    if state.speedTouched then
+        local hum = getHum()
+        if hum then hum.WalkSpeed = 16 end
+        state.speedTouched = false
+    end
+    if perf.on then disablePerf() end
+    stopDance()
+    pcall(applyHeadless, getChar(), false)
+    pcall(applyKorblox, getChar(), false)
+    pcall(disableFly)
+    pcall(esp.set, false)
+    pcall(function() RunService:UnbindFromRenderStep("ColorMenuMouse") end)
+    pcall(disableNoclip)
+    pcall(stopSpectate, true)
+    refreshPlayers = nil
+    setAllHidden(false)
+    gui:Destroy()
+end
+
+----------------------------------------------------------------
+-- بناء الصفحات
+----------------------------------------------------------------
+local mainPage = makePage("main")
+local dancePage = makePage("dances")
+local walkPage = makePage("walks")
+local settingsPage = makePage("settings")
+local keysPage = makePage("keys")
+local playersPage = makePage("players")
+local devPage = makePage("dev")
+local plistPage = makePage("plist")
+local cpPage = makePage("cp")
+
+-- المطورين (أول زر بالقائمة)
+local rainbowGrads = {}
+local function rainbowGradient(obj)
+    local g = Instance.new("UIGradient")
+    g.Color = RAINBOW
+    g.Parent = obj
+    table.insert(rainbowGrads, g)
+    return g
+end
+
+track(RunService.Heartbeat:Connect(function()
+    local rot = (os.clock() * 60) % 360
+    for _, g in ipairs(rainbowGrads) do
+        if g.Parent then g.Rotation = rot end
+    end
+end))
+
+local devBtn = makeButton(mainPage, "", Color3.new(1, 1, 1), function() showPage("dev") end, true)
+devBtn.BackgroundTransparency = 1
+do
+    local bgf = Instance.new("Frame")
+    bgf.Size = UDim2.new(1, 0, 1, 0)
+    bgf.BackgroundColor3 = Color3.new(1, 1, 1)
+    bgf.BorderSizePixel = 0
+    bgf.ZIndex = 1
+    bgf.Parent = devBtn
+    corner(bgf, 11)
+    rainbowGradient(bgf)
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, 0, 1, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = "المطورين"
+    lbl.TextColor3 = Color3.new(1, 1, 1)
+    lbl.TextStrokeTransparency = 0.45
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextSize = 17
+    lbl.ZIndex = 2
+    lbl.Parent = devBtn
+end
+
+-- صفحة المطورين
+local DEV_USERID = nil               -- لو تبي تحط الـ UserId الرقمي بدل الاسم (أسرع وما يحتاج اسم بالكود)
+local DEV_LOOKUP_NAME = "hider33377" -- يُستخدم فقط لجلب صورة السكن، وما يظهر للاعبين
+
+do
+    colorIndex += 1
+    local card = Instance.new("Frame")
+    card.Size = UDim2.new(1, 0, 0, 208)
+    card.BackgroundColor3 = Color3.fromRGB(40, 40, 54)
+    card.BorderSizePixel = 0
+    card.LayoutOrder = colorIndex
+    card.Parent = devPage
+    corner(card, 11)
+    themeStroke(card, 2)
+
+    local img = Instance.new("ImageLabel")
+    img.Size = UDim2.new(0, 150, 0, 150)
+    img.AnchorPoint = Vector2.new(0.5, 0)
+    img.Position = UDim2.new(0.5, 0, 0, 10)
+    img.BackgroundColor3 = Color3.fromRGB(28, 28, 38)
+    img.BorderSizePixel = 0
+    img.ScaleType = Enum.ScaleType.Fit
+    img.Parent = card
+    corner(img, 14)
+
+    local loading = Instance.new("TextLabel")
+    loading.Size = UDim2.new(1, 0, 1, 0)
+    loading.BackgroundTransparency = 1
+    loading.Text = "جاري التحميل..."
+    loading.TextColor3 = Color3.fromRGB(170, 170, 190)
+    loading.Font = Enum.Font.GothamMedium
+    loading.TextSize = 14
+    loading.Parent = img
+
+    local nameLbl = Instance.new("TextLabel")
+    nameLbl.Size = UDim2.new(1, -16, 0, 32)
+    nameLbl.Position = UDim2.new(0, 8, 0, 166)
+    nameLbl.BackgroundTransparency = 1
+    nameLbl.Text = "HXH"
+    nameLbl.TextColor3 = Color3.new(1, 1, 1)
+    nameLbl.Font = Enum.Font.GothamBold
+    nameLbl.TextSize = 26
+    nameLbl.Parent = card
+    rainbowGradient(nameLbl)
+
+    task.spawn(function()
+        local ok = pcall(function()
+            local id = DEV_USERID or Players:GetUserIdFromNameAsync(DEV_LOOKUP_NAME)
+            local url = Players:GetUserThumbnailAsync(id,
+                Enum.ThumbnailType.AvatarThumbnail, Enum.ThumbnailSize.Size420x420)
+            img.Image = url
+            loading:Destroy()
+        end)
+        if not ok and loading.Parent then
+            loading.Text = "تعذر تحميل الصورة"
+        end
+    end)
+end
+
+-- الرئيسية
+speedVisual = makeSlider(mainPage, "السرعة", 16, 100, 16, function(v) setSpeed(v) end)
+
+local _, toggleFly
+_, toggleFly = makeToggle(mainPage, "طيران", false, function(on)
+    if on then
+        if enableFly() then
+            if UserInputService.TouchEnabled then
+                notify("استخدم ▲ ▼ للطلوع والنزول")
+            else
+                notify("Space/E فوق | Ctrl/Q تحت | Shift أسرع")
+            end
+        else
+            toggleFly(false)
+        end
+    else
+        disableFly()
+    end
+end)
+makeSlider(mainPage, "سرعة الطيران", 10, 200, 50, function(v) fly.speed = v end)
+
+local _, toggleNoclip = makeToggle(mainPage, "اختراق الجدران", false, function(on)
+    if on then enableNoclip() else disableNoclip() end
+end)
+
+local _, toggleEsp = makeToggle(mainPage, "إظهار كل اللاعبين", false, function(on)
+    esp.set(on)
+    notify(on and "كل اللاعبين ظاهرين بالأخضر" or "تم إيقاف إظهار اللاعبين")
+end)
+
+makeButton(mainPage, "نقطة الحفظ", Color3.fromRGB(60, 170, 120), function() showPage("cp") end)
+
+local _, toggleInfJump = makeToggle(mainPage, "نط لا نهائي", false, function(on)
+    state.infJump = on
+end)
+
+local _, togglePerf = makeToggle(mainPage, "تقليل الجرافيك", false, function(on)
+    if on then enablePerf() else disablePerf() end
+    notify(on and "تم تقليل الجرافيك" or "رجعت الجرافيك الأصلي")
+end)
+
+-- Anti-AFK
+local antiAfk = false
+track(player.Idled:Connect(function()
+    if antiAfk then
+        VirtualUser:CaptureController()
+        VirtualUser:ClickButton2(Vector2.new())
+    end
+end))
+makeToggle(mainPage, "Anti-AFK", false, function(on) antiAfk = on end)
+
+-- عدّاد FPS والبنق
+local statsLabel = Instance.new("TextLabel")
+statsLabel.Size = UDim2.new(0, 150, 0, 26)
+statsLabel.Position = UDim2.new(1, -160, 0, 8)
+statsLabel.BackgroundColor3 = Color3.fromRGB(10, 10, 14)
+statsLabel.BackgroundTransparency = 0.3
+statsLabel.BorderSizePixel = 0
+statsLabel.TextColor3 = Color3.new(1, 1, 1)
+statsLabel.Font = Enum.Font.GothamBold
+statsLabel.TextSize = 14
+statsLabel.Visible = false
+statsLabel.Parent = gui
+corner(statsLabel, 8)
+
+local frames, lastT = 0, os.clock()
+track(RunService.RenderStepped:Connect(function()
+    if not statsLabel.Visible then return end
+    frames += 1
+    local now = os.clock()
+    if now - lastT >= 0.5 then
+        local fps = math.floor(frames / (now - lastT))
+        local ping = 0
+        pcall(function()
+            ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue())
+        end)
+        statsLabel.Text = "FPS " .. fps .. "  |  Ping " .. ping
+        frames, lastT = 0, now
+    end
+end))
+
+makeToggle(mainPage, "عدّاد FPS/Ping", false, function(on) statsLabel.Visible = on end)
+
+-- FOV
+local startFov = math.clamp(math.floor((workspace.CurrentCamera and workspace.CurrentCamera.FieldOfView or 70) + 0.5), 40, 120)
+makeSlider(mainPage, "FOV", 40, 120, startFov, function(v)
+    if workspace.CurrentCamera then workspace.CurrentCamera.FieldOfView = v end
+end)
+
+-- الأفتار
+local _, toggleHeadless = makeToggle(mainPage, "بدون راس", false, function(on)
+    av.headless = on
+    applyHeadless(getChar(), on)
+end)
+local _, toggleKorblox = makeToggle(mainPage, "رجل مقطوعة", false, function(on)
+    av.korblox = on
+    applyKorblox(getChar(), on)
+end)
+
+-- قائمة اللاعبين
+makeButton(mainPage, "قائمة اللاعبين", Color3.fromRGB(60, 170, 200), function()
+    if refreshList then refreshList() end
+    showPage("plist")
+end)
+
+-- زر الإخفاء
+makeButton(mainPage, "إخفاء", Color3.fromRGB(200, 70, 90), function()
+    refreshPlayers()
+    showPage("players")
+end)
+
+makeButton(mainPage, "رقصات", Color3.fromRGB(235, 80, 160), function() showPage("dances") end)
+makeButton(mainPage, "مشيات", Color3.fromRGB(70, 140, 255), function() showPage("walks") end)
+makeButton(mainPage, "الإعدادات", Color3.fromRGB(150, 110, 255), function() showPage("settings") end)
+
+local function rejoin()
+    notify("جاري إعادة الانضمام...")
+    if #Players:GetPlayers() <= 1 then
+        TeleportService:Teleport(game.PlaceId, player)
+    else
+        TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player)
+    end
+end
+makeButton(mainPage, "إعادة انضمام", Color3.fromRGB(255, 150, 40), function() rejoin() end)
+
+-- صفحة إخفاء اللاعبين
+makeButton(playersPage, "إخفاء / إظهار الكل", Color3.fromRGB(235, 70, 80), function()
+    toggleAllHidden()
+end)
+local emptyLabel = makeLabel(playersPage, "ما فيه لاعبين ثانيين بالسيرفر")
+emptyLabel.Visible = false
+
+local playerBtns = {}
+refreshPlayers = function()
+    for _, b in ipairs(playerBtns) do b:Destroy() end
+    table.clear(playerBtns)
+
+    for _, p in ipairs(otherPlayers()) do
+        local hidden = hide.map[p.UserId]
+        local label = (hidden and "🚫 " or "👁 ") .. p.DisplayName .. " (@" .. p.Name .. ")"
+        local color = hidden and Color3.fromRGB(150, 60, 70) or Color3.fromRGB(60, 110, 200)
+        local b = makeButton(playersPage, label, color, function()
+            local nowHidden = not hide.map[p.UserId]
+            setPlayerHidden(p, nowHidden)
+            notify((nowHidden and "تم إخفاء " or "تم إظهار ") .. p.DisplayName)
+            refreshPlayers()
+        end)
+        table.insert(playerBtns, b)
+    end
+    emptyLabel.Visible = #playerBtns == 0
+end
+refreshPlayers()
+
+-- قائمة اللاعبين (صور + انتقال + مشاهدة)
+local thumbCache = {}
+local function getThumb(userId, cb)
+    if thumbCache[userId] then
+        cb(thumbCache[userId])
+        return
+    end
+    task.spawn(function()
+        local ok, url = pcall(function()
+            return (Players:GetUserThumbnailAsync(userId,
+                Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100))
+        end)
+        if ok and url then
+            thumbCache[userId] = url
+            cb(url)
+        end
+    end)
+end
+
+makeButton(plistPage, "إيقاف المشاهدة", Color3.fromRGB(235, 70, 80), function() stopSpectate() end)
+local plistEmpty = makeLabel(plistPage, "ما فيه لاعبين ثانيين بالسيرفر")
+plistEmpty.Visible = false
+local plistRows = {}
+
+local function buildRow(plr)
+    colorIndex += 1
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, 0, 0, 96)
+    row.BackgroundColor3 = Color3.fromRGB(40, 40, 54)
+    row.BorderSizePixel = 0
+    row.LayoutOrder = colorIndex
+    row.Parent = plistPage
+    corner(row, 11)
+
+    local img = Instance.new("ImageLabel")
+    img.Size = UDim2.new(0, 48, 0, 48)
+    img.Position = UDim2.new(0, 8, 0, 8)
+    img.BackgroundColor3 = Color3.fromRGB(28, 28, 38)
+    img.BorderSizePixel = 0
+    img.Parent = row
+    corner(img, 24)
+    getThumb(plr.UserId, function(url)
+        pcall(function() img.Image = url end)
+    end)
+
+    local dn = Instance.new("TextLabel")
+    dn.Size = UDim2.new(1, -72, 0, 26)
+    dn.Position = UDim2.new(0, 64, 0, 6)
+    dn.BackgroundTransparency = 1
+    dn.Text = plr.DisplayName
+    dn.TextColor3 = Color3.new(1, 1, 1)
+    dn.Font = Enum.Font.GothamBold
+    dn.TextSize = 16
+    dn.TextXAlignment = Enum.TextXAlignment.Left
+    dn.TextTruncate = Enum.TextTruncate.AtEnd
+    dn.Parent = row
+
+    local un = Instance.new("TextLabel")
+    un.Size = UDim2.new(1, -72, 0, 20)
+    un.Position = UDim2.new(0, 64, 0, 32)
+    un.BackgroundTransparency = 1
+    un.Text = "@" .. plr.Name
+    un.TextColor3 = Color3.fromRGB(170, 170, 190)
+    un.Font = Enum.Font.GothamMedium
+    un.TextSize = 13
+    un.TextXAlignment = Enum.TextXAlignment.Left
+    un.TextTruncate = Enum.TextTruncate.AtEnd
+    un.Parent = row
+
+    local function rowBtn(text, pos, color, cb)
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(0.5, -12, 0, 30)
+        b.Position = pos
+        b.BackgroundColor3 = color
+        b.BorderSizePixel = 0
+        b.Text = text
+        b.TextColor3 = Color3.new(1, 1, 1)
+        b.Font = Enum.Font.GothamBold
+        b.TextSize = 14
+        b.Parent = row
+        corner(b, 9)
+        b.Activated:Connect(function()
+            playClick()
+            local ok, err = pcall(cb)
+            if not ok then warn("[Menu] " .. tostring(err)) end
+        end)
+    end
+
+    rowBtn("انتقال", UDim2.new(0, 8, 0, 58), Color3.fromRGB(60, 170, 120), function()
+        teleportTo(plr)
+    end)
+
+    local watching = spectate.target == plr
+    rowBtn(watching and "إيقاف المشاهدة" or "مشاهدة", UDim2.new(0.5, 4, 0, 58),
+        watching and Color3.fromRGB(235, 70, 80) or Color3.fromRGB(70, 140, 255), function()
+            if spectate.target == plr then stopSpectate() else startSpectate(plr) end
+        end)
+
+    return row
+end
+
+refreshList = function()
+    for _, r in ipairs(plistRows) do r:Destroy() end
+    table.clear(plistRows)
+    for _, p in ipairs(otherPlayers()) do
+        table.insert(plistRows, buildRow(p))
+    end
+    plistEmpty.Visible = #plistRows == 0
+end
+
+track(Players.PlayerAdded:Connect(function()
+    task.delay(0.4, function()
+        if refreshList then pcall(refreshList) end
+    end)
+end))
+
+track(Players.PlayerRemoving:Connect(function(p)
+    if spectate.target == p then stopSpectate(true) end
+    task.delay(0.3, function()
+        if refreshList then pcall(refreshList) end
+    end)
+end))
+
+-- صفحة نقطة الحفظ
+makeButton(cpPage, "حفظ المكان", Color3.fromRGB(60, 170, 120), function() saveCheckpoint() end)
+makeButton(cpPage, "انتقال إلى الحفظ", Color3.fromRGB(70, 140, 255), function() gotoCheckpoint() end)
+makeButton(cpPage, "إزالة الحفظ", Color3.fromRGB(235, 70, 80), function() removeCheckpoint() end)
+
+-- الرقصات
+makeButton(dancePage, "إيقاف الرقص", Color3.fromRGB(235, 70, 80), function() stopDance() end)
+for _, d in ipairs(DANCES) do
+    makeButton(dancePage, d[1], nil, function() playAnim(d[2]) end)
+end
+
+local idBox = Instance.new("TextBox")
+idBox.Size = UDim2.new(1, 0, 0, 40)
+idBox.BackgroundColor3 = Color3.fromRGB(40, 40, 54)
+idBox.BorderSizePixel = 0
+idBox.PlaceholderText = "اكتب ID أي حركة هنا"
+idBox.Text = ""
+idBox.TextColor3 = Color3.new(1, 1, 1)
+idBox.PlaceholderColor3 = Color3.fromRGB(150, 150, 170)
+idBox.Font = Enum.Font.GothamMedium
+idBox.TextSize = 15
+idBox.ClearTextOnFocus = false
+idBox.LayoutOrder = 1000
+idBox.Parent = dancePage
+corner(idBox, 11)
+
+local playIdBtn = makeButton(dancePage, "تشغيل الـ ID", Color3.fromRGB(60, 200, 130), function()
+    local id = tonumber(idBox.Text)
+    if id then playAnim(id) else notify("اكتب رقم صحيح") end
+end)
+playIdBtn.LayoutOrder = 1001
+
+-- المشيات
+makeButton(walkPage, "المشية الافتراضية", Color3.fromRGB(235, 70, 80), function() resetWalk() end)
+for _, w in ipairs(WALKS) do
+    makeButton(walkPage, w[1], nil, function()
+        if applyPack(w[2]) then
+            state.pack = w[2]
+            notify("تم تفعيل مشية: " .. w[1])
+        end
+    end)
+end
+
+-- الإعدادات
+makeLabel(settingsPage, "لون الحدود والأشرطة")
+for i, t in ipairs(THEMES) do
+    makeButton(settingsPage, t[1], t[3], function()
+        applyTheme(i)
+        save()
+    end, true)
+end
+
+makeLabel(settingsPage, "لون خلفية القائمة")
+for i, b in ipairs(BGS) do
+    local btn = makeButton(settingsPage, b[1], b[2], function()
+        applyBg(i)
+        save()
+    end, true)
+    local st = Instance.new("UIStroke")
+    st.Color = Color3.fromRGB(120, 120, 140)
+    st.Thickness = 1.5
+    st.Parent = btn
+end
+
+makeLabel(settingsPage, "شفافية القائمة")
+makeSlider(settingsPage, "الشفافية %", 0, 60, data.alpha, function(v)
+    data.alpha = v
+    frame.BackgroundTransparency = v / 100
+    saveSoon()
+end)
+
+makeLabel(settingsPage, "الصوت")
+makeToggle(settingsPage, "صوت الأزرار", data.sound, function(on)
+    data.sound = on
+    save()
+end)
+
+makeLabel(settingsPage, "الكيبورد")
+makeButton(settingsPage, "تخصيص أزرار الكيبورد", Color3.fromRGB(60, 200, 130), function()
+    showPage("keys")
+end)
+
+makeButton(settingsPage, "إلغاء تحميل القائمة", Color3.fromRGB(235, 70, 80), function()
+    unload()
+end)
+
+----------------------------------------------------------------
+-- زر الفتح + فتح/إغلاق القائمة
+----------------------------------------------------------------
+openBtn = Instance.new("TextButton")
+openBtn.Size = UDim2.new(0, 52, 0, 52)
+openBtn.Position = UDim2.new(0, 16, 0.5, -26)
+openBtn.BackgroundColor3 = BGS[1][2]
+openBtn.BorderSizePixel = 0
+openBtn.Text = "☰"
+openBtn.TextColor3 = Color3.new(1, 1, 1)
+openBtn.Font = Enum.Font.GothamBold
+openBtn.TextSize = 26
+openBtn.Parent = gui
+corner(openBtn, 26)
+themeStroke(openBtn, 3)
+
+-- القطة على زر القائمة
+local CAT_IMAGE = "" -- لو عندك صورة قطة: "rbxassetid://123456"
+
+local function part(parent, size, pos, color, round, rot, z)
+    local f = Instance.new("Frame")
+    f.Size = size
+    f.Position = pos
+    f.BackgroundColor3 = color
+    f.BorderSizePixel = 0
+    f.Rotation = rot or 0
+    f.ZIndex = z
+    f.Active = false
+    f.Parent = parent
+    if round then Instance.new("UICorner", f).CornerRadius = UDim.new(round, 0) end
+    return f
+end
+
+local function drawCat(btn)
+    btn.TextTransparency = 1
+    local z = btn.ZIndex + 1
+    local root = Instance.new("Frame")
+    root.Name = "CatArt"
+    root.Size = UDim2.new(1, 0, 1, 0)
+    root.BackgroundTransparency = 1
+    root.ZIndex = z
+    root.Active = false
+    root.Parent = btn
+
+    if CAT_IMAGE ~= "" then
+        local img = Instance.new("ImageLabel")
+        img.Size = UDim2.new(1, 0, 1, 0)
+        img.BackgroundTransparency = 1
+        img.Image = CAT_IMAGE
+        img.ZIndex = z
+        img.Active = false
+        img.Parent = root
+        return
+    end
+
+    local orange = Color3.fromRGB(255, 170, 80)
+    local pink = Color3.fromRGB(255, 140, 170)
+    local dark = Color3.fromRGB(30, 30, 30)
+
+    part(root, UDim2.new(0.26, 0, 0.26, 0), UDim2.new(0.14, 0, 0.12, 0), orange, 0.1, 45, z)
+    part(root, UDim2.new(0.26, 0, 0.26, 0), UDim2.new(0.60, 0, 0.12, 0), orange, 0.1, 45, z)
+    part(root, UDim2.new(0.12, 0, 0.12, 0), UDim2.new(0.21, 0, 0.19, 0), pink, 0.1, 45, z + 1)
+    part(root, UDim2.new(0.12, 0, 0.12, 0), UDim2.new(0.67, 0, 0.19, 0), pink, 0.1, 45, z + 1)
+    part(root, UDim2.new(0.76, 0, 0.62, 0), UDim2.new(0.12, 0, 0.26, 0), orange, 0.5, 0, z + 1)
+    part(root, UDim2.new(0.1, 0, 0.14, 0), UDim2.new(0.30, 0, 0.42, 0), dark, 0.5, 0, z + 2)
+    part(root, UDim2.new(0.1, 0, 0.14, 0), UDim2.new(0.60, 0, 0.42, 0), dark, 0.5, 0, z + 2)
+    part(root, UDim2.new(0.09, 0, 0.06, 0), UDim2.new(0.455, 0, 0.58, 0), pink, 0.5, 0, z + 2)
+    for i = 0, 1 do
+        local y = 0.62 + i * 0.07
+        local r = i == 0 and -10 or 10
+        part(root, UDim2.new(0.2, 0, 0.018, 0), UDim2.new(0.06, 0, y, 0), dark, nil, r, z + 2)
+        part(root, UDim2.new(0.2, 0, 0.018, 0), UDim2.new(0.74, 0, y, 0), dark, nil, -r, z + 2)
+    end
+end
+pcall(drawCat, openBtn)
+
+local isOpen = false
+local lastToggle = 0
+
+-- يحرر الماوس لما القائمة مفتوحة (لو اللعبة قافلته بالشفت لوك أو المنظور الأول)
+local modalBtn = Instance.new("TextButton")
+modalBtn.Name = "MouseFree"
+modalBtn.Size = UDim2.new(0, 0, 0, 0)
+modalBtn.BackgroundTransparency = 1
+modalBtn.Text = ""
+modalBtn.Modal = true
+modalBtn.Visible = false
+modalBtn.Parent = gui
+
+pcall(function() RunService:UnbindFromRenderStep("ColorMenuMouse") end)
+RunService:BindToRenderStep("ColorMenuMouse", Enum.RenderPriority.Camera.Value + 1, function()
+    if isOpen then
+        UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+        UserInputService.MouseIconEnabled = true
+    end
+end)
+
+local function setOpen(open)
+    if open == isOpen then return end
+    if os.clock() - lastToggle < 0.3 then return end
+    lastToggle = os.clock()
+    isOpen = open
+    modalBtn.Visible = open
+
+    if open then
+        frame.Visible = true
+        showPage(currentPage or "main")
+        TweenService:Create(frame, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+            { Size = FULL }):Play()
+    else
+        local tw = TweenService:Create(frame, TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.In),
+            { Size = UDim2.new(0, 0, 0, 0) })
+        tw:Play()
+        tw.Completed:Connect(function()
+            if not isOpen then frame.Visible = false end
+        end)
+    end
+end
+
+local function toggleMenu()
+    setOpen(not isOpen)
+end
+
+local openDrag = makeDraggable(openBtn, openBtn)
+openBtn.Activated:Connect(function()
+    if not openDrag.moved then playClick() toggleMenu() end
+end)
+
+closeBtn.Activated:Connect(function() playClick() setOpen(false) end)
+backBtn.Activated:Connect(function() playClick() showPage(parentOf[currentPage] or "main") end)
+
+-- حارس: يرجّع الواجهة لو اللعبة شالتها + يثبّت "بدون راس"
+task.spawn(function()
+    while env.ColorMenuToken == myToken do
+        task.wait(0.5)
+        pcall(function()
+            if not gui.Parent then gui.Parent = holder end
+            if not gui.Enabled then gui.Enabled = true end
+            if av.headless then applyHeadless(getChar(), true) end
+        end)
+    end
+end)
+
+----------------------------------------------------------------
+-- أزرار الكيبورد
+----------------------------------------------------------------
+local actions = {
+    { id = "menu",      group = "عام", name = "فتح/إغلاق القائمة", fn = toggleMenu },
+    { id = "infjump",   group = "عام", name = "نط لا نهائي",        fn = function() toggleInfJump() end },
+    { id = "perf",      group = "عام", name = "تقليل الجرافيك",     fn = function() togglePerf() end },
+    { id = "speedup",   group = "عام", name = "زيادة السرعة +10",   fn = function() setSpeed(state.speed + 10) end },
+    { id = "speeddown", group = "عام", name = "تقليل السرعة -10",   fn = function() setSpeed(state.speed - 10) end },
+    { id = "hideall",   group = "عام", name = "إخفاء/إظهار الكل",   fn = toggleAllHidden },
+    { id = "headless",  group = "عام", name = "بدون راس",           fn = function() toggleHeadless() end },
+    { id = "korblox",   group = "عام", name = "رجل مقطوعة",         fn = function() toggleKorblox() end },
+    { id = "fly",       group = "عام", name = "طيران",              fn = function() toggleFly() end },
+    { id = "noclip",    group = "عام", name = "اختراق الجدران",     fn = function() toggleNoclip() end },
+    { id = "esp",       group = "عام", name = "إظهار كل اللاعبين",  fn = function() toggleEsp() end },
+    { id = "savecp",    group = "عام", name = "حفظ المكان",         fn = saveCheckpoint },
+    { id = "gocp",      group = "عام", name = "انتقال إلى الحفظ",   fn = gotoCheckpoint },
+    { id = "removecp",  group = "عام", name = "إزالة الحفظ",        fn = removeCheckpoint },
+    { id = "stopspec",  group = "عام", name = "إيقاف المشاهدة",     fn = function() stopSpectate() end },
+    { id = "rejoin",    group = "عام", name = "إعادة انضمام",       fn = rejoin },
+    { id = "stopdance", group = "رقصات", name = "إيقاف الرقص",      fn = stopDance },
+    { id = "randdance", group = "رقصات", name = "رقصة عشوائية",     fn = function()
+        playAnim(DANCES[math.random(1, #DANCES)][2])
+    end },
+}
+for i, d in ipairs(DANCES) do
+    table.insert(actions, { id = "dance" .. i, group = "رقصات", name = d[1], fn = function() playAnim(d[2]) end })
+end
+table.insert(actions, { id = "resetwalk", group = "مشيات", name = "المشية الافتراضية", fn = resetWalk })
+for i, w in ipairs(WALKS) do
+    table.insert(actions, { id = "walk" .. i, group = "مشيات", name = w[1], fn = function()
+        if applyPack(w[2]) then
+            state.pack = w[2]
+            notify("تم تفعيل مشية: " .. w[1])
+        end
+    end })
+end
+
+local keyButtons = {}
+local listening = nil
+
+local function keyText(a)
+    return a.name .. "   [" .. (binds[a.id] or "بدون") .. "]"
+end
+
+local function refreshKeys()
+    for _, a in ipairs(actions) do
+        local b = keyButtons[a.id]
+        if b then b.Text = keyText(a) end
+    end
+end
+
+makeLabel(keysPage, "اضغط على الزر ثم اضغط زر الكيبورد (Esc يمسح)")
+
+local lastGroup
+for _, a in ipairs(actions) do
+    if a.group ~= lastGroup then
+        makeLabel(keysPage, "— " .. a.group .. " —")
+        lastGroup = a.group
+    end
+    keyButtons[a.id] = makeButton(keysPage, keyText(a), Color3.fromRGB(55, 55, 78), function(b)
+        refreshKeys()
+        listening = a
+        b.Text = "اضغط أي زر... (Esc للمسح)"
+    end)
+end
+
+track(UserInputService.InputBegan:Connect(function(input, processed)
+    if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+
+    if listening then
+        local a = listening
+        listening = nil
+        if input.KeyCode == Enum.KeyCode.Escape then
+            binds[a.id] = nil
+        else
+            local name = input.KeyCode.Name
+            for id, k in pairs(binds) do
+                if k == name then binds[id] = nil end
+            end
+            binds[a.id] = name
+        end
+        refreshKeys()
+        save()
+        return
+    end
+
+    if processed then return end
+    local name = input.KeyCode.Name
+    for _, a in ipairs(actions) do
+        if binds[a.id] == name then task.spawn(a.fn) end
+    end
+end))
+
+----------------------------------------------------------------
+-- الريسباون
+----------------------------------------------------------------
+track(player.CharacterAdded:Connect(function(char)
+    currentTrack = nil
+
+    -- إيقاف الطيران عند الموت/الريسباون
+    if fly.on then
+        disableFly()
+        task.defer(function() toggleFly(false) end)
+    end
+
+    task.spawn(function()
+        task.wait(1.5)
+        if env.ColorMenuToken ~= myToken then return end
+        av.origChar = nil
+        applyAvatar(char)
+    end)
+
+    hookHumanoid(char)
+    if state.pack then
+        char:WaitForChild("Animate", 5)
+        task.wait(0.5)
+        applyPack(state.pack)
+    end
+end))
+
+if player.Character then
+    task.spawn(hookHumanoid, player.Character)
+end
+
+applyTheme(math.clamp(data.theme, 1, #THEMES))
+applyBg(math.clamp(data.bg, 1, #BGS))
+frame.BackgroundTransparency = data.alpha / 100
+showPage("main")
+print("[Menu] اشتغل. اضغط الزر الدائري لفتح القائمة")

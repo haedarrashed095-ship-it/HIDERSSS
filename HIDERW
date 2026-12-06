@@ -1,255 +1,246 @@
--- HXH Menu
+-- HXH | MM2 ESP + Auto Gun + Aimbot + Keybind Settings + Rainbow + Meow
 
 local Players = game:GetService("Players")
+
 local RunService = game:GetService("RunService")
+
 local TweenService = game:GetService("TweenService")
+
 local UserInputService = game:GetService("UserInputService")
-local Lighting = game:GetService("Lighting")
-local VirtualUser = game:GetService("VirtualUser")
-local TeleportService = game:GetService("TeleportService")
+
 local LP = Players.LocalPlayer
 
+
+
 local function getParent()
+
     local ok, res = pcall(function()
+
         return (gethui and gethui()) or game:GetService("CoreGui")
+
     end)
+
     if ok and res then return res end
+
     return LP:WaitForChild("PlayerGui")
+
 end
+
 local parent = getParent()
 
+
+
 pcall(function()
-    if parent:FindFirstChild("HXH") then parent.HXH:Destroy() end
+
+    if parent:FindFirstChild("HXH_GUI") then parent.HXH_GUI:Destroy() end
+
 end)
 
--- ========== الحالة ==========
+
+
 local COLORS = {
+
     Murderer = Color3.fromRGB(255, 0, 0),
+
     Sheriff  = Color3.fromRGB(0, 120, 255),
+
     Innocent = Color3.fromRGB(0, 255, 0),
-}
-local ROLE_NAMES = {Murderer = "قاتل", Sheriff = "شريف", Innocent = "بريء"}
 
-local espOn, nameOn, gunEspOn = false, false, false
-local aimOn, aimSpeed = false, 4
-local speedOn, walkSpeedVal = false, 30
-local jumpOn, jumpVal = false, 100
-local infJumpOn, noclipOn, flyOn, flySpeed = false, false, false, 60
-local fullbrightOn, afkOn, coinOn = false, false, false
-local fovOn, fovVal = false, 100
-local alertOn, xrayOn, autoGunOn, specOn = false, false, false, false
-local gravityOn, gravityVal, clickTpOn = false, 100, false
-local zoomOn, lowGfxOn = false, false
-local originalGravity = workspace.Gravity
-local godOn, evadeOn, evadeDist = false, false, 18
-local warnOn, antiVoidOn = false, false
-local spinOn, spinSpeed, spinReverse, bhopOn = false, 20, false, false
-local coinEspOn, timeOn, timeVal = false, false, 14
-local rainbowSpeed, menuAlpha, menuRainbow = 3, 0, true
-local selectedIdx, selSpecOn = 1, false
-local coinHighlights = {}
-local lastSafeCF = nil
-local fpsValue = 60
-local X = {
-    hudFpsOn = false, hudRoleOn = false, arrowOn = false,
-    aimHead = false, aimOnlySheriff = false,
-    airWalkOn = false, freezeOn = false,
-    charTransOn = false, charNeonOn = false, charRainbowOn = false,
-    savedPos = {},
-    brightOn = false, brightVal = 3, noFogOn = false,
-    originalBrightness = Lighting.Brightness,
-    originalFogEnd = Lighting.FogEnd,
-    originalAmbient = Lighting.Ambient,
-    airPlatform = nil, airY = 0,
-    charBackup = {}, mutedSounds = {},
 }
 
-local gunCooldown, busy = false, false
+
+
+local espOn = false
+
+local gunCooldown = false
 local gunButton = nil
 
-local highlights, nameTags = {}, {}
+local aimOn = false
 
-local function getHum()
-    local c = LP.Character
-    return c and c:FindFirstChildOfClass("Humanoid")
-end
-local function getHRP()
-    local c = LP.Character
-    return c and c:FindFirstChild("HumanoidRootPart")
-end
+local aimSpeed = 4
+
+local busy = false
+
+local highlights = {}
+
+
+
+
 
 local function getRole(plr)
+
     local char = plr.Character
+
     local bp = plr:FindFirstChild("Backpack")
+
     if (bp and bp:FindFirstChild("Knife")) or (char and char:FindFirstChild("Knife")) then
+
         return "Murderer"
+
     end
+
     if (bp and bp:FindFirstChild("Gun")) or (char and char:FindFirstChild("Gun")) then
+
         return "Sheriff"
+
     end
+
     return "Innocent"
+
 end
 
--- ========== كشف اللاعبين ==========
+
+
 local function removeHighlight(plr)
-    if highlights[plr] then highlights[plr]:Destroy() highlights[plr] = nil end
+
+    if highlights[plr] then
+
+        highlights[plr]:Destroy()
+
+        highlights[plr] = nil
+
+    end
+
 end
-local function clearESP()
+
+
+
+local function clearAll()
+
     for plr in pairs(highlights) do removeHighlight(plr) end
+
 end
+
+
+
 local function updateESP()
+
     for _, plr in ipairs(Players:GetPlayers()) do
+
         if plr ~= LP and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+
             local h = highlights[plr]
+
             if not h or h.Adornee ~= plr.Character then
+
                 removeHighlight(plr)
+
                 h = Instance.new("Highlight")
+
                 h.Name = "HXH_ESP"
+
                 h.Adornee = plr.Character
+
                 h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+
                 h.FillTransparency = 0.5
+
                 h.OutlineTransparency = 0
+
                 h.Parent = parent
+
                 highlights[plr] = h
+
             end
+
             local color = COLORS[getRole(plr)]
+
             h.FillColor = color
+
             h.OutlineColor = color
+
         else
+
             removeHighlight(plr)
+
         end
+
     end
+
 end
 
--- ========== اسماء + ادوار ==========
-local function removeTag(plr)
-    if nameTags[plr] then nameTags[plr]:Destroy() nameTags[plr] = nil end
-end
-local function clearNames()
-    for plr in pairs(nameTags) do removeTag(plr) end
-end
-local function updateNames()
-    for _, plr in ipairs(Players:GetPlayers()) do
-        local head = plr ~= LP and plr.Character and plr.Character:FindFirstChild("Head")
-        if head then
-            local t = nameTags[plr]
-            if not t or t.Adornee ~= head then
-                removeTag(plr)
-                t = Instance.new("BillboardGui")
-                t.Name = "HXH_Name"
-                t.Adornee = head
-                t.AlwaysOnTop = true
-                t.Size = UDim2.new(0, 140, 0, 22)
-                t.StudsOffset = Vector3.new(0, 2.2, 0)
-                t.Parent = parent
-                local l = Instance.new("TextLabel")
-                l.Name = "L"
-                l.Size = UDim2.new(1, 0, 1, 0)
-                l.BackgroundTransparency = 1
-                l.TextStrokeTransparency = 0
-                l.Font = Enum.Font.SourceSansBold
-                l.TextSize = 16
-                l.Parent = t
-                nameTags[plr] = t
-            end
-            local role = getRole(plr)
-            local myHrp = getHRP()
-            local dist = myHrp and math.floor((head.Position - myHrp.Position).Magnitude) or 0
-            t.L.Text = plr.DisplayName .. " [" .. ROLE_NAMES[role] .. "] " .. dist .. "m"
-            t.L.TextColor3 = COLORS[role]
-        else
-            removeTag(plr)
-        end
-    end
-end
 
-Players.PlayerRemoving:Connect(function(plr)
-    removeHighlight(plr)
-    removeTag(plr)
-end)
 
--- ========== كشف المسدس على الارض ==========
-local gunHighlight, gunBillboard = nil, nil
-local lastGunCheck = 0
+Players.PlayerRemoving:Connect(removeHighlight)
 
-local function removeGunESP()
-    if gunHighlight then gunHighlight:Destroy() gunHighlight = nil end
-    if gunBillboard then gunBillboard:Destroy() gunBillboard = nil end
-end
 
-local function updateGunESP()
-    if tick() - lastGunCheck < 0.5 then return end
-    lastGunCheck = tick()
 
-    local gun = workspace:FindFirstChild("GunDrop", true)
-    if not gun or not gun:IsA("BasePart") then
-        removeGunESP()
-        return
-    end
-    if gunHighlight and gunHighlight.Adornee == gun then return end
-    removeGunESP()
+-- ========== سحب المسدس بضغطة واحدة ==========
 
-    gunHighlight = Instance.new("Highlight")
-    gunHighlight.Name = "HXH_GunESP"
-    gunHighlight.Adornee = gun
-    gunHighlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-    gunHighlight.FillColor = Color3.fromRGB(255, 255, 0)
-    gunHighlight.OutlineColor = Color3.fromRGB(255, 255, 0)
-    gunHighlight.FillTransparency = 0.3
-    gunHighlight.OutlineTransparency = 0
-    gunHighlight.Parent = parent
-
-    gunBillboard = Instance.new("BillboardGui")
-    gunBillboard.Name = "HXH_GunLabel"
-    gunBillboard.Adornee = gun
-    gunBillboard.AlwaysOnTop = true
-    gunBillboard.Size = UDim2.new(0, 100, 0, 24)
-    gunBillboard.StudsOffset = Vector3.new(0, 2.5, 0)
-    gunBillboard.Parent = parent
-
-    local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, 0, 1, 0)
-    lbl.BackgroundTransparency = 1
-    lbl.Text = "🔫 مسدس"
-    lbl.TextColor3 = Color3.fromRGB(255, 255, 0)
-    lbl.TextStrokeTransparency = 0
-    lbl.Font = Enum.Font.SourceSansBold
-    lbl.TextSize = 20
-    lbl.Parent = gunBillboard
-end
-
--- ========== سحب المسدس ==========
 local function grabGun()
+
     if busy then return end
+
+
+
     local char = LP.Character
+
     local bp = LP:FindFirstChild("Backpack")
+
+
+
     if (bp and (bp:FindFirstChild("Gun") or bp:FindFirstChild("Knife")))
+
         or (char and (char:FindFirstChild("Gun") or char:FindFirstChild("Knife"))) then
+
+
         return
+
     end
+
+
+
     local gun = workspace:FindFirstChild("GunDrop", true)
+
     if not gun then return end
+
+
+
     local hrp = char and char:FindFirstChild("HumanoidRootPart")
+
     if not hrp then return end
 
+
+
     busy = true
+
     local oldCF = hrp.CFrame
+
     hrp.CFrame = gun.CFrame + Vector3.new(0, 3, 0)
+
     task.wait(0.2)
-    if hrp and hrp.Parent then hrp.CFrame = oldCF end
+
+    if hrp and hrp.Parent then
+
+        hrp.CFrame = oldCF
+
+    end
+
     task.wait(0.8)
+
     busy = false
+
+
+
     task.wait(0.2)
+
 end
+
+
 
 local function activateGun()
     if gunCooldown then return end
     gunCooldown = true
+
     if gunButton then
         gunButton.Active = false
         gunButton.AutoButtonColor = false
     end
-    task.spawn(function() pcall(grabGun) end)
+
+    task.spawn(function()
+        pcall(grabGun)
+    end)
+
     task.spawn(function()
         for remaining = 3, 1, -1 do
             if gunButton then
@@ -268,1248 +259,890 @@ local function activateGun()
     end)
 end
 
--- ========== ايم بوت ==========
-local function getMurderer()
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if plr ~= LP and plr.Character then
-            local hum = plr.Character:FindFirstChildOfClass("Humanoid")
-            if hum and hum.Health > 0 and getRole(plr) == "Murderer" then
-                return plr
-            end
-        end
-    end
-end
 
--- ========== طيران ==========
-local flyBV, flyBG
-local function stopFly()
-    if flyBV then flyBV:Destroy() flyBV = nil end
-    if flyBG then flyBG:Destroy() flyBG = nil end
-    local hum = getHum()
-    if hum then hum.PlatformStand = false end
-end
-local function startFly()
-    local hrp, hum = getHRP(), getHum()
-    if not hrp or not hum then return end
-    stopFly()
-    flyBV = Instance.new("BodyVelocity")
-    flyBV.MaxForce = Vector3.new(1e9, 1e9, 1e9)
-    flyBV.Velocity = Vector3.zero
-    flyBV.Parent = hrp
-    flyBG = Instance.new("BodyGyro")
-    flyBG.MaxTorque = Vector3.new(1e9, 1e9, 1e9)
-    flyBG.P = 9e4
-    flyBG.CFrame = workspace.CurrentCamera.CFrame
-    flyBG.Parent = hrp
-    hum.PlatformStand = true
-end
-
--- ========== اضاءة كاملة ==========
-local lightingBackup
-local function setFullbright(on)
-    if on then
-        lightingBackup = {
-            Brightness = Lighting.Brightness, ClockTime = Lighting.ClockTime,
-            FogEnd = Lighting.FogEnd, GlobalShadows = Lighting.GlobalShadows,
-            Ambient = Lighting.Ambient,
-        }
-        Lighting.Brightness = 2
-        Lighting.ClockTime = 14
-        Lighting.FogEnd = 1e5
-        Lighting.GlobalShadows = false
-        Lighting.Ambient = Color3.new(1, 1, 1)
-    elseif lightingBackup then
-        for k, v in pairs(lightingBackup) do Lighting[k] = v end
-    end
-end
-
--- ========== اشعة X (شفافية الجدران) ==========
-local xrayParts = {}
-local function setXray(on)
-    if on then
-        for _, p in ipairs(workspace:GetDescendants()) do
-            if p:IsA("BasePart") and p.Transparency < 0.9 then
-                local m = p:FindFirstAncestorOfClass("Model")
-                if not (m and m:FindFirstChildOfClass("Humanoid")) and p.Name ~= "GunDrop" then
-                    p.LocalTransparencyModifier = 0.6
-                    xrayParts[p] = true
-                end
-            end
-        end
-    else
-        for p in pairs(xrayParts) do
-            if p and p.Parent then p.LocalTransparencyModifier = 0 end
-        end
-        xrayParts = {}
-    end
-end
-
--- ========== تقليل الجرافيك ==========
-local function setLowGfx(on)
-    pcall(function()
-        settings().Rendering.QualityLevel = on and Enum.QualityLevel.Level01 or Enum.QualityLevel.Automatic
-    end)
-    for _, e in ipairs(Lighting:GetChildren()) do
-        if e:IsA("PostEffect") then e.Enabled = not on end
-    end
-    if not fullbrightOn then Lighting.GlobalShadows = not on end
-end
-
--- ========== مراقبة القاتل ==========
-local function stopSpectate()
-    local cam = workspace.CurrentCamera
-    local hum = getHum()
-    if cam and hum then cam.CameraSubject = hum end
-end
-
--- ========== كشف العملات ==========
-local lastCoinCheck = 0
-local function clearCoinESP()
-    for _, h in pairs(coinHighlights) do h:Destroy() end
-    coinHighlights = {}
-end
-local function updateCoinESP()
-    if tick() - lastCoinCheck < 1 then return end
-    lastCoinCheck = tick()
-    local cont = workspace:FindFirstChild("CoinContainer", true)
-    if not cont then clearCoinESP() return end
-    for c, h in pairs(coinHighlights) do
-        if not c.Parent then h:Destroy() coinHighlights[c] = nil end
-    end
-    for _, c in ipairs(cont:GetDescendants()) do
-        if c:IsA("BasePart") and c.Name == "Coin_Server" and not coinHighlights[c] then
-            local h = Instance.new("Highlight")
-            h.Adornee = c
-            h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-            h.FillColor = Color3.fromRGB(255, 200, 0)
-            h.OutlineColor = Color3.fromRGB(255, 255, 255)
-            h.FillTransparency = 0.3
-            h.Parent = parent
-            coinHighlights[c] = h
-        end
-    end
-end
-
--- ========== اختيار لاعب ==========
-local function getOtherPlayers()
-    local list = {}
-    for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= LP then table.insert(list, p) end
-    end
-    return list
-end
-local function getSelected()
-    local list = getOtherPlayers()
-    if #list == 0 then return nil end
-    if selectedIdx > #list then selectedIdx = 1 end
-    return list[selectedIdx]
-end
-
--- ========== عدم الموت (جهة العميل) ==========
-local function applyGod()
-    local hum = getHum()
-    if not hum then return end
-    pcall(function()
-        hum.BreakJointsOnDeath = false
-        hum:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
-        hum.MaxHealth = math.huge
-        hum.Health = math.huge
-    end)
-    local char = LP.Character
-    if char and not char:FindFirstChildOfClass("ForceField") then
-        local ff = Instance.new("ForceField")
-        ff.Visible = false
-        ff.Parent = char
-    end
-end
-local function removeGod()
-    local hum = getHum()
-    if hum then
-        pcall(function()
-            hum:SetStateEnabled(Enum.HumanoidStateType.Dead, true)
-            hum.MaxHealth = 100
-            hum.Health = 100
-        end)
-    end
-    local char = LP.Character
-    local ff = char and char:FindFirstChildOfClass("ForceField")
-    if ff then ff:Destroy() end
-end
-
--- ========== هل معي مسدس ==========
-function X.hasGun()
-    local char = LP.Character
-    local bp = LP:FindFirstChild("Backpack")
-    if bp and bp:FindFirstChild("Gun") then return true end
-    if char and char:FindFirstChild("Gun") then return true end
-    return false
-end
-
--- ========== مظهر الشخصية ==========
-function X.restoreChar()
-    for p, b in pairs(X.charBackup) do
-        if p and p.Parent then
-            p.Material = b[1]
-            p.Color = b[2]
-            p.LocalTransparencyModifier = 0
-        end
-    end
-    X.charBackup = {}
-end
-
--- ========== كتم الاصوات ==========
-function X.setMute(on)
-    if on then
-        for _, d in ipairs(game:GetDescendants()) do
-            if d:IsA("Sound") and not d:IsDescendantOf(parent) and not X.mutedSounds[d] then
-                X.mutedSounds[d] = d.Volume
-                d.Volume = 0
-            end
-        end
-    else
-        for d, v in pairs(X.mutedSounds) do
-            if d and d.Parent then d.Volume = v end
-        end
-        X.mutedSounds = {}
-    end
-end
-
--- ========== حلقات الميزات ==========
 RunService.Stepped:Connect(function()
+
     if espOn then pcall(updateESP) end
-    if nameOn then pcall(updateNames) end
-    if gunEspOn then pcall(updateGunESP) end
-    if noclipOn and LP.Character then
-        for _, p in ipairs(LP.Character:GetDescendants()) do
-            if p:IsA("BasePart") then p.CanCollide = false end
-        end
-    end
+
+
 end)
 
-RunService.Heartbeat:Connect(function()
-    if gravityOn then workspace.Gravity = gravityVal end
-    local hum = getHum()
-    if hum then
-        if speedOn then hum.WalkSpeed = walkSpeedVal end
-        if jumpOn then
-            hum.UseJumpPower = true
-            hum.JumpPower = jumpVal
-        end
-    end
-    if flyOn then
-        if not flyBV or not flyBV.Parent then startFly() end
-        local cam = workspace.CurrentCamera
-        if flyBV and hum and cam then
-            local move = cam.CFrame:VectorToObjectSpace(hum.MoveDirection)
-            local vel = cam.CFrame.RightVector * move.X + cam.CFrame.LookVector * (-move.Z)
-            if UserInputService:IsKeyDown(Enum.KeyCode.Space) then vel = vel + Vector3.new(0, 1, 0) end
-            if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then vel = vel - Vector3.new(0, 1, 0) end
-            flyBV.Velocity = vel * flySpeed
-            flyBG.CFrame = cam.CFrame
-        end
-    end
-end)
 
-UserInputService.JumpRequest:Connect(function()
-    if infJumpOn then
-        local hum = getHum()
-        if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
-    end
-end)
 
-LP.Idled:Connect(function()
-    if afkOn then
-        VirtualUser:CaptureController()
-        VirtualUser:ClickButton2(Vector2.new())
+-- ========== ايم بوت ==========
+
+local function getMurderer()
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+
+        if plr ~= LP and plr.Character then
+
+            local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+
+            if hum and hum.Health > 0 and getRole(plr) == "Murderer" then
+
+                return plr
+
+            end
+
+        end
+
     end
-end)
+
+end
+
+
+
+local function isAimLocked()
+
+    return UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
+
+end
+
+
 
 RunService.RenderStepped:Connect(function()
+
+    if not aimOn then return end
+
+    if not isAimLocked() then return end
+
     local cam = workspace.CurrentCamera
+
     if not cam then return end
-    if fovOn then cam.FieldOfView = fovVal end
-    if specOn then
-        local t = getMurderer()
-        local h = t and t.Character and t.Character:FindFirstChildOfClass("Humanoid")
-        if h then cam.CameraSubject = h end
-    end
-    if aimOn and (not X.aimOnlySheriff or X.hasGun()) and UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
-        local target = getMurderer()
-        if target and target.Character then
-            local part = (X.aimHead and target.Character:FindFirstChild("Head"))
-                or target.Character:FindFirstChild("UpperTorso")
-                or target.Character:FindFirstChild("Torso")
-                or target.Character:FindFirstChild("HumanoidRootPart")
-            if part then
-                local goal = CFrame.new(cam.CFrame.Position, part.Position)
-                cam.CFrame = cam.CFrame:Lerp(goal, aimSpeed / 10)
-            end
-        end
-    end
+
+    local target = getMurderer()
+
+    if not target or not target.Character then return end
+
+
+
+    local part = target.Character:FindFirstChild("UpperTorso")
+
+        or target.Character:FindFirstChild("Torso")
+
+        or target.Character:FindFirstChild("HumanoidRootPart")
+
+    if not part then return end
+
+
+
+    local goal = CFrame.new(cam.CFrame.Position, part.Position)
+
+    cam.CFrame = cam.CFrame:Lerp(goal, aimSpeed / 10)
+
 end)
+
+
 
 -- ========== الواجهة ==========
+
 local gui = Instance.new("ScreenGui")
-gui.Name = "HXH"
+
+gui.Name = "HXH_GUI"
+
 gui.ResetOnSpawn = false
+
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
 gui.Parent = parent
 
--- جمع العملات تلقائي (يحتاج firetouchinterest في الاكسيكيوتر)
-task.spawn(function()
-    while gui.Parent do
-        task.wait(0.25)
-        if coinOn then
-            pcall(function()
-                local hrp = getHRP()
-                if not hrp or not firetouchinterest then return end
-                local cont = workspace:FindFirstChild("CoinContainer", true)
-                if not cont then return end
-                for _, c in ipairs(cont:GetDescendants()) do
-                    if c:IsA("BasePart") and c.Name == "Coin_Server" and c.Parent then
-                        firetouchinterest(hrp, c, 0)
-                        firetouchinterest(hrp, c, 1)
-                    end
-                end
-            end)
-        end
-    end
-end)
 
--- تنبيه الادوار
-local alertLabel = Instance.new("TextLabel")
-alertLabel.Size = UDim2.new(0, 420, 0, 34)
-alertLabel.Position = UDim2.new(0.5, -210, 0, 12)
-alertLabel.BackgroundColor3 = Color3.new(0, 0, 0)
-alertLabel.BackgroundTransparency = 0.35
-alertLabel.TextColor3 = Color3.new(1, 1, 1)
-alertLabel.Font = Enum.Font.SourceSansBold
-alertLabel.TextSize = 20
-alertLabel.Visible = false
-alertLabel.Parent = gui
-Instance.new("UICorner", alertLabel).CornerRadius = UDim.new(0, 8)
 
-local lastMurd, lastSher
-task.spawn(function()
-    while gui.Parent do
-        task.wait(1)
-        if alertOn then
-            local m, sh
-            for _, plr in ipairs(Players:GetPlayers()) do
-                local r = getRole(plr)
-                if r == "Murderer" then m = plr elseif r == "Sheriff" then sh = plr end
-            end
-            local mn, sn = m and m.DisplayName, sh and sh.DisplayName
-            if mn ~= lastMurd or sn ~= lastSher then
-                lastMurd, lastSher = mn, sn
-                if mn or sn then
-                    alertLabel.Text = "🔪 القاتل: " .. (mn or "—") .. "   🔫 الشريف: " .. (sn or "—")
-                    alertLabel.Visible = true
-                    local stamp = tick()
-                    alertLabel:SetAttribute("t", stamp)
-                    task.delay(5, function()
-                        if alertLabel:GetAttribute("t") == stamp then alertLabel.Visible = false end
-                    end)
-                end
-            end
-        end
-    end
-end)
+local rainbowStrokes = {}
 
--- سحب المسدس تلقائي
-task.spawn(function()
-    while gui.Parent do
-        task.wait(0.7)
-        if autoGunOn and not gunCooldown and workspace:FindFirstChild("GunDrop", true) then
-            local char = LP.Character
-            local bp = LP:FindFirstChild("Backpack")
-            local has = (bp and (bp:FindFirstChild("Gun") or bp:FindFirstChild("Knife")))
-                or (char and (char:FindFirstChild("Gun") or char:FindFirstChild("Knife")))
-            if not has then activateGun() end
-        end
-    end
-end)
+local rainbowTexts = {}
 
--- تحذير اقتراب القاتل
-local warnLabel = Instance.new("TextLabel")
-warnLabel.Size = UDim2.new(0, 320, 0, 34)
-warnLabel.Position = UDim2.new(0.5, -160, 0, 54)
-warnLabel.BackgroundColor3 = Color3.fromRGB(150, 0, 0)
-warnLabel.BackgroundTransparency = 0.25
-warnLabel.TextColor3 = Color3.new(1, 1, 1)
-warnLabel.Font = Enum.Font.SourceSansBold
-warnLabel.TextSize = 22
-warnLabel.Visible = false
-warnLabel.Parent = gui
-Instance.new("UICorner", warnLabel).CornerRadius = UDim.new(0, 8)
 
-local lastEvade = 0
-RunService.Heartbeat:Connect(function(dt)
-    fpsValue = fpsValue * 0.9 + (1 / math.max(dt, 1e-3)) * 0.1
-    local hum, hrp = getHum(), getHRP()
-
-    if godOn and hum and LP.Character then
-        if hum.MaxHealth ~= math.huge or not LP.Character:FindFirstChildOfClass("ForceField") then
-            applyGod()
-        end
-        pcall(function() hum.Health = hum.MaxHealth end)
-    end
-
-    if hrp and hum then
-        if spinOn then
-            hum.AutoRotate = false
-            hrp.CFrame = hrp.CFrame * CFrame.Angles(0, math.rad(spinSpeed * (spinReverse and -1 or 1)), 0)
-        end
-        if bhopOn then
-            local st = hum:GetState()
-            if st ~= Enum.HumanoidStateType.Freefall and st ~= Enum.HumanoidStateType.Jumping
-                and st ~= Enum.HumanoidStateType.Dead and st ~= Enum.HumanoidStateType.Physics
-                and st ~= Enum.HumanoidStateType.Seated then
-                if hum.UseJumpPower then
-                    if hum.JumpPower < 1 then hum.JumpPower = 50 end
-                elseif hum.JumpHeight < 1 then
-                    hum.JumpHeight = 7.2
-                end
-                hum.Jump = true
-                hum:ChangeState(Enum.HumanoidStateType.Jumping)
-            end
-        end
-        if antiVoidOn then
-            if hrp.Position.Y < -50 and lastSafeCF then
-                hrp.CFrame = lastSafeCF
-                hrp.AssemblyLinearVelocity = Vector3.zero
-            elseif hum.FloorMaterial ~= Enum.Material.Air then
-                lastSafeCF = hrp.CFrame + Vector3.new(0, 3, 0)
-            end
-        end
-    end
-
-    if (evadeOn or warnOn) and hrp then
-        local m = getMurderer()
-        local mh = m and m.Character and m.Character:FindFirstChild("HumanoidRootPart")
-        if mh then
-            local dist = (mh.Position - hrp.Position).Magnitude
-            if warnOn then
-                warnLabel.Visible = dist < 30
-                warnLabel.Text = "⚠ القاتل قريب! " .. math.floor(dist) .. "m"
-            end
-            if evadeOn and dist < evadeDist and tick() - lastEvade > 0.6 then
-                lastEvade = tick()
-                local dir = (hrp.Position - mh.Position) * Vector3.new(1, 0, 1)
-                if dir.Magnitude < 0.1 then dir = Vector3.new(1, 0, 0) end
-                hrp.CFrame = hrp.CFrame + dir.Unit * 40 + Vector3.new(0, 3, 0)
-            end
-        elseif warnOn then
-            warnLabel.Visible = false
-        end
-    elseif warnLabel.Visible then
-        warnLabel.Visible = false
-    end
-
-    if timeOn then Lighting.ClockTime = timeVal end
-    if coinEspOn then pcall(updateCoinESP) end
-
-    if selSpecOn then
-        local t = getSelected()
-        local h = t and t.Character and t.Character:FindFirstChildOfClass("Humanoid")
-        local cam = workspace.CurrentCamera
-        if h and cam then cam.CameraSubject = h end
-    end
-end)
-
-do
-    local function mkHud(y)
-        local l = Instance.new("TextLabel")
-        l.Size = UDim2.new(0, 210, 0, 26)
-        l.Position = UDim2.new(1, -220, 0, y)
-        l.BackgroundColor3 = Color3.new(0, 0, 0)
-        l.BackgroundTransparency = 0.4
-        l.TextColor3 = Color3.new(1, 1, 1)
-        l.Font = Enum.Font.SourceSansBold
-        l.TextSize = 18
-        l.Visible = false
-        l.Parent = gui
-        Instance.new("UICorner", l).CornerRadius = UDim.new(0, 6)
-        return l
-    end
-    local hudFpsLabel = mkHud(70)
-    local hudRoleLabel = mkHud(102)
-
-    local arrowLabel = Instance.new("TextLabel")
-    arrowLabel.AnchorPoint = Vector2.new(0.5, 0.5)
-    arrowLabel.Size = UDim2.new(0, 50, 0, 50)
-    arrowLabel.Position = UDim2.new(0.5, 0, 0, 120)
-    arrowLabel.BackgroundTransparency = 1
-    arrowLabel.Text = "▲"
-    arrowLabel.TextSize = 44
-    arrowLabel.TextColor3 = Color3.fromRGB(255, 40, 40)
-    arrowLabel.TextStrokeTransparency = 0
-    arrowLabel.Font = Enum.Font.SourceSansBold
-    arrowLabel.Visible = false
-    arrowLabel.Parent = gui
-
-    local arrowDist = Instance.new("TextLabel")
-    arrowDist.AnchorPoint = Vector2.new(0.5, 0)
-    arrowDist.Size = UDim2.new(0, 200, 0, 22)
-    arrowDist.Position = UDim2.new(0.5, 0, 0, 148)
-    arrowDist.BackgroundTransparency = 1
-    arrowDist.TextColor3 = Color3.new(1, 1, 1)
-    arrowDist.TextStrokeTransparency = 0
-    arrowDist.Font = Enum.Font.SourceSansBold
-    arrowDist.TextSize = 18
-    arrowDist.Visible = false
-    arrowDist.Parent = gui
-
-    local hudAcc = 0
-    RunService.Heartbeat:Connect(function(dt)
-        local hum, hrp, ch = getHum(), getHRP(), LP.Character
-        local cam = workspace.CurrentCamera
-
-        -- تجميد
-        if X.freezeOn and hrp then hrp.Anchored = true end
-
-        -- مشي على الهواء
-        if X.airWalkOn and hrp and hum then
-            if not X.airPlatform or not X.airPlatform.Parent then
-                local pl = Instance.new("Part")
-                pl.Name = "HXH_Air"
-                pl.Size = Vector3.new(8, 1, 8)
-                pl.Anchored = true
-                pl.Transparency = 0.7
-                pl.Material = Enum.Material.Neon
-                pl.Color = Color3.fromRGB(0, 200, 255)
-                pl.Parent = workspace
-                X.airPlatform = pl
-                local off = hum.RigType == Enum.HumanoidRigType.R6 and 3.5 or (hum.HipHeight + hrp.Size.Y / 2 + 0.5)
-                X.airY = hrp.Position.Y - off
-            end
-            if UserInputService:IsKeyDown(Enum.KeyCode.Space) then X.airY = X.airY + 0.3 end
-            if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then X.airY = X.airY - 0.3 end
-            X.airPlatform.CFrame = CFrame.new(hrp.Position.X, X.airY, hrp.Position.Z)
-        end
-
-        -- مظهر الشخصية
-        if (X.charTransOn or X.charNeonOn or X.charRainbowOn) and ch then
-            local hue = (tick() * 0.5) % 1
-            for _, p in ipairs(ch:GetDescendants()) do
-                if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" then
-                    if not X.charBackup[p] then X.charBackup[p] = {p.Material, p.Color} end
-                    if X.charTransOn then p.LocalTransparencyModifier = 0.7 end
-                    if X.charNeonOn then p.Material = Enum.Material.Neon end
-                    if X.charRainbowOn then p.Color = Color3.fromHSV(hue, 1, 1) end
-                end
-            end
-        end
-
-        -- العالم
-        if X.brightOn then Lighting.Brightness = X.brightVal end
-        if X.noFogOn then Lighting.FogEnd = 1e6 end
-
-        -- الشاشة (HUD)
-        hudAcc = hudAcc + dt
-        if hudAcc >= 0.25 then
-            hudAcc = 0
-            if X.hudFpsOn then
-                local ok, ping = pcall(function() return LP:GetNetworkPing() * 1000 end)
-                hudFpsLabel.Text = "FPS " .. math.floor(fpsValue) .. " | Ping " .. (ok and math.floor(ping) or "?")
-            end
-            if X.hudRoleOn then
-                hudRoleLabel.Text = "دورك: " .. ROLE_NAMES[getRole(LP)]
-            end
-        end
-        hudFpsLabel.Visible = X.hudFpsOn
-        hudRoleLabel.Visible = X.hudRoleOn
-
-        local showArrow = false
-        if X.arrowOn and hrp and cam then
-            local m = getMurderer()
-            local mh = m and m.Character and m.Character:FindFirstChild("HumanoidRootPart")
-            if mh then
-                local rel = cam.CFrame:PointToObjectSpace(mh.Position)
-                arrowLabel.Rotation = math.deg(math.atan2(rel.X, -rel.Z))
-                arrowDist.Text = m.DisplayName .. " " .. math.floor((mh.Position - hrp.Position).Magnitude) .. "m"
-                showArrow = true
-            end
-        end
-        arrowLabel.Visible = showArrow
-        arrowDist.Visible = showArrow
-    end)
-end
-
-local rainbowStrokes, rainbowTexts = {}, {}
-local strokeCount = 0
 
 local function addRainbowStroke(obj, thickness, offset)
+
     local s = Instance.new("UIStroke")
+
     s.Thickness = thickness
+
     s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+
     s.Parent = obj
-    strokeCount = strokeCount + 1
-    table.insert(rainbowStrokes, {s, offset or ((strokeCount * 0.07) % 1)})
+
+    table.insert(rainbowStrokes, {s, offset or 0})
+
     return s
+
 end
+
+
 
 local MEOW_SOUND_ID = ""
+
 local meowSound
+
 if MEOW_SOUND_ID ~= "" then
+
     meowSound = Instance.new("Sound")
+
     meowSound.SoundId = MEOW_SOUND_ID
+
     meowSound.Volume = 1
+
     meowSound.Parent = gui
+
 end
 
--- ========== زر الفتح (شكل جديد) ==========
+
+
+local CAT = Color3.fromRGB(255, 170, 90)
+
+
+
 local openBtn = Instance.new("TextButton")
-openBtn.Size = UDim2.new(0, 64, 0, 40)
-openBtn.Position = UDim2.new(0, 20, 0.5, -20)
-openBtn.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
-openBtn.Text = "HXH"
-openBtn.Font = Enum.Font.GothamBlack
-openBtn.TextSize = 20
-openBtn.TextColor3 = Color3.new(1, 1, 1)
-openBtn.AutoButtonColor = true
+
+openBtn.Size = UDim2.new(0, 60, 0, 60)
+
+openBtn.Position = UDim2.new(0, 20, 0.5, -30)
+
+openBtn.BackgroundColor3 = CAT
+
+openBtn.Text = ""
+
+openBtn.AutoButtonColor = false
+
 openBtn.Active = true
+
 openBtn.Draggable = true
+
 openBtn.Parent = gui
-Instance.new("UICorner", openBtn).CornerRadius = UDim.new(0, 12)
+
+Instance.new("UICorner", openBtn).CornerRadius = UDim.new(1, 0)
+
 addRainbowStroke(openBtn, 3, 0)
-table.insert(rainbowTexts, {openBtn, 0.5})
+
+
 
 local function meow()
+
     if meowSound then pcall(function() meowSound:Play() end) end
+
     local lbl = Instance.new("TextLabel")
+
     lbl.Size = UDim2.new(0, 90, 0, 28)
-    lbl.Position = UDim2.new(0.5, -45, 0, -30)
+
+    lbl.Position = UDim2.new(0.5, -45, 0, -40)
+
     lbl.BackgroundTransparency = 1
+
     lbl.Text = "مياوو 🐱"
+
     lbl.TextColor3 = Color3.new(1, 1, 1)
+
     lbl.TextStrokeTransparency = 0
+
     lbl.Font = Enum.Font.SourceSansBold
-    lbl.TextSize = 22
+
+    lbl.TextSize = 24
+
     lbl.ZIndex = 10
+
     lbl.Parent = openBtn
+
     local tw = TweenService:Create(lbl, TweenInfo.new(0.8), {
-        Position = UDim2.new(0.5, -45, 0, -60),
+
+        Position = UDim2.new(0.5, -45, 0, -70),
+
         TextTransparency = 1,
+
         TextStrokeTransparency = 1,
+
     })
+
     tw:Play()
+
     tw.Completed:Connect(function() lbl:Destroy() end)
+
 end
 
--- ========== القائمة (كبيرة + ثابتة بالنص) ==========
-local MAX_W, MAX_H = 580, 440
-local function getMenuSize()
-    local cam = workspace.CurrentCamera
-    local vp = cam and cam.ViewportSize or Vector2.new(1000, 700)
-    return math.min(MAX_W, vp.X - 20), math.min(MAX_H, vp.Y - 20)
+
+
+local function part(size, pos, color, round, rot)
+
+    local f = Instance.new("Frame")
+
+    f.Size = size
+
+    f.Position = pos
+
+    f.BackgroundColor3 = color
+
+    f.BorderSizePixel = 0
+
+    f.Rotation = rot or 0
+
+    f.Active = false
+
+    f.Parent = openBtn
+
+    if round then Instance.new("UICorner", f).CornerRadius = UDim.new(1, 0) end
+
+    return f
+
 end
 
-local menuW, menuH = getMenuSize()
+
+
+part(UDim2.new(0, 22, 0, 22), UDim2.new(0, 4, 0, -6), CAT, false, 45)
+
+part(UDim2.new(0, 22, 0, 22), UDim2.new(1, -26, 0, -6), CAT, false, 45)
+
+part(UDim2.new(0, 8, 0, 12), UDim2.new(0.5, -16, 0.5, -10), Color3.new(0, 0, 0), true)
+
+part(UDim2.new(0, 8, 0, 12), UDim2.new(0.5, 8, 0.5, -10), Color3.new(0, 0, 0), true)
+
+part(UDim2.new(0, 8, 0, 6), UDim2.new(0.5, -4, 0.5, 6), Color3.fromRGB(255, 90, 120), true)
+
+
+
+local H_SMALL, H_BIG = 260, 315
+
+
 
 local menu = Instance.new("Frame")
-menu.Size = UDim2.new(0, menuW, 0, menuH)
+
+menu.Size = UDim2.new(0, 200, 0, H_SMALL)
+
 menu.Position = UDim2.new(0.5, 0, 0.5, 0)
+
 menu.AnchorPoint = Vector2.new(0.5, 0.5)
+
 menu.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+
 menu.BackgroundTransparency = 1
+
 menu.Visible = false
+
 menu.Active = true
-menu.Draggable = false -- ثابتة ما تتحرك
-menu.ClipsDescendants = true
+
+menu.Draggable = true
+
+menu.ClipsDescendants = true -- هذه الخاصية تمنع ظهور أي شي برة القائمة وتخليه يتخفى ويصغر معها
+
 menu.Parent = gui
-Instance.new("UICorner", menu).CornerRadius = UDim.new(0, 12)
+
+Instance.new("UICorner", menu).CornerRadius = UDim.new(0, 10)
+
 addRainbowStroke(menu, 4, 0)
 
+
+
 local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, 0, 0, 40)
+
+title.Size = UDim2.new(1, 0, 0, 35)
+
 title.BackgroundTransparency = 1
+
 title.Text = "HXH"
+
 title.TextColor3 = Color3.new(1, 1, 1)
-title.Font = Enum.Font.GothamBlack
+
+title.Font = Enum.Font.SourceSansBold
+
 title.TextSize = 26
+
 title.Parent = menu
+
 table.insert(rainbowTexts, {title, 0})
 
+
+
 local OFF = Color3.fromRGB(170, 40, 40)
+
 local ON = Color3.fromRGB(40, 170, 70)
-local BLUE = Color3.fromRGB(60, 90, 200)
-local TAB_ACTIVE = Color3.fromRGB(35, 145, 105)
 
--- الشريط الجانبي للاقسام (يمين)
-local SIDE_W = 140
-local sidebar = Instance.new("ScrollingFrame")
-sidebar.BorderSizePixel = 0
-sidebar.ScrollBarThickness = 3
-sidebar.CanvasSize = UDim2.new(0, 0, 0, 0)
-sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
-sidebar.Size = UDim2.new(0, SIDE_W, 1, -52)
-sidebar.Position = UDim2.new(1, -SIDE_W - 8, 0, 44)
-sidebar.BackgroundColor3 = Color3.new(0, 0, 0)
-sidebar.BackgroundTransparency = 0.55
-sidebar.Parent = menu
-Instance.new("UICorner", sidebar).CornerRadius = UDim.new(0, 10)
-do
-    local l = Instance.new("UIListLayout")
-    l.Padding = UDim.new(0, 6)
-    l.SortOrder = Enum.SortOrder.LayoutOrder
-    l.HorizontalAlignment = Enum.HorizontalAlignment.Center
-    l.Parent = sidebar
-    local p = Instance.new("UIPadding")
-    p.PaddingTop = UDim.new(0, 8)
-    p.Parent = sidebar
-end
+local strokeIndex = 0
 
-local pages, tabButtons = {}, {}
-local currentTab = nil
-local curPage = nil
-local orderCounter = 0
-local function nextOrder()
-    orderCounter = orderCounter + 1
-    return orderCounter
-end
 
-local function newPage()
-    local sf = Instance.new("ScrollingFrame")
-    sf.Size = UDim2.new(1, -SIDE_W - 24, 1, -52)
-    sf.Position = UDim2.new(0, 8, 0, 44)
-    sf.BackgroundTransparency = 1
-    sf.BorderSizePixel = 0
-    sf.ScrollBarThickness = 4
-    sf.CanvasSize = UDim2.new(0, 0, 0, 0)
-    sf.AutomaticCanvasSize = Enum.AutomaticSize.Y
-    sf.Visible = false
-    sf.Parent = menu
-    local layout = Instance.new("UIListLayout")
-    layout.Padding = UDim.new(0, 8)
-    layout.SortOrder = Enum.SortOrder.LayoutOrder
-    layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-    layout.Parent = sf
-    local pad = Instance.new("UIPadding")
-    pad.PaddingTop = UDim.new(0, 3)
-    pad.PaddingBottom = UDim.new(0, 8)
-    pad.Parent = sf
-    return sf
-end
 
-local refreshers = {}
-local waitingForBind = nil
+local function makeToggle(text, y, callback)
 
-local function selectTab(name)
-    currentTab = name
-    waitingForBind = nil
-    for n, pg in pairs(pages) do pg.Visible = (n == name) end
-    for n, btn in pairs(tabButtons) do
-        btn.BackgroundColor3 = (n == name) and TAB_ACTIVE or BLUE
-    end
-    for _, r in pairs(refreshers) do r() end
-end
-
-local function makeTab(name, label)
-    pages[name] = newPage()
     local b = Instance.new("TextButton")
-    b.Size = UDim2.new(1, -16, 0, 36)
-    b.BackgroundColor3 = BLUE
-    b.Text = label
+
+    b.Size = UDim2.new(1, -30, 0, 40)
+
+    b.Position = UDim2.new(0, 15, 0, y)
+
+    b.BackgroundColor3 = OFF
+
+    b.Text = text .. " : OFF"
+
     b.TextColor3 = Color3.new(1, 1, 1)
+
     b.Font = Enum.Font.SourceSansBold
-    b.TextSize = 18
-    b.LayoutOrder = nextOrder()
-    b.Parent = sidebar
+
+    b.TextSize = 22
+
+    b.Parent = menu
+
     Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
-    addRainbowStroke(b, 2)
+
+    strokeIndex = strokeIndex + 1
+
+    addRainbowStroke(b, 2, strokeIndex * 0.15)
+
+    local state = false
+
+
+
+    local function setState(newState)
+
+        if state ~= newState then
+
+            state = newState
+
+            b.Text = text .. (state and " : ON" or " : OFF")
+
+            b.BackgroundColor3 = state and ON or OFF
+
+            callback(state)
+
+        end
+
+    end
+
+
+
     b.MouseButton1Click:Connect(function()
+
+        state = not state
+
+        b.Text = text .. (state and " : ON" or " : OFF")
+
+        b.BackgroundColor3 = state and ON or OFF
+
         meow()
-        selectTab(name)
+
+        callback(state)
+
     end)
-    tabButtons[name] = b
+
+
+
+    return b, setState
+
 end
 
-local function useTab(name)
-    curPage = pages[name]
-end
 
-local function makeButton(page, text, color, callback)
+
+local speedRow = Instance.new("Frame")
+
+speedRow.Size = UDim2.new(1, -30, 0, 40)
+
+speedRow.Position = UDim2.new(0, 15, 0, 260)
+
+speedRow.BackgroundTransparency = 1
+
+speedRow.Visible = false
+
+speedRow.Parent = menu
+
+
+
+local speedLabel = Instance.new("TextLabel")
+
+speedLabel.Size = UDim2.new(1, -70, 1, 0)
+
+speedLabel.Position = UDim2.new(0, 35, 0, 0)
+
+speedLabel.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+
+speedLabel.TextColor3 = Color3.new(1, 1, 1)
+
+speedLabel.Font = Enum.Font.SourceSansBold
+
+speedLabel.TextSize = 16
+
+speedLabel.Text = "سرعة ايم: " .. aimSpeed
+
+speedLabel.Parent = speedRow
+
+Instance.new("UICorner", speedLabel).CornerRadius = UDim.new(0, 8)
+
+addRainbowStroke(speedLabel, 2, 0.6)
+
+
+
+local function smallBtn(txt, pos, delta, off)
+
     local b = Instance.new("TextButton")
-    b.Size = UDim2.new(1, -14, 0, 42)
-    b.BackgroundColor3 = color
-    b.Text = text
+
+    b.Size = UDim2.new(0, 30, 1, 0)
+
+    b.Position = pos
+
+    b.BackgroundColor3 = Color3.fromRGB(60, 90, 200)
+
+    b.Text = txt
+
     b.TextColor3 = Color3.new(1, 1, 1)
+
     b.Font = Enum.Font.SourceSansBold
+
     b.TextSize = 20
-    b.TextWrapped = true
-    b.LayoutOrder = nextOrder()
-    b.Parent = page
+
+    b.Parent = speedRow
+
     Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
-    addRainbowStroke(b, 2)
-    if callback then
-        b.MouseButton1Click:Connect(function()
-            meow()
-            callback()
-        end)
+
+    addRainbowStroke(b, 2, off)
+
+    b.MouseButton1Click:Connect(function()
+
+        aimSpeed = math.clamp(aimSpeed + delta, 1, 10)
+
+        speedLabel.Text = "سرعة ايم: " .. aimSpeed
+
+        meow()
+
+    end)
+
+end
+
+
+
+smallBtn("-", UDim2.new(0, 0, 0, 0), -1, 0.5)
+
+smallBtn("+", UDim2.new(1, -30, 0, 0), 1, 0.75)
+
+
+
+local settingsOpen = false
+local menuIsOpen = false
+local isTweening = false
+
+local _, setEspState = makeToggle("كشف", 45, function(s)
+    espOn = s
+    if s then pcall(updateESP) else clearAll() end
+end)
+
+gunButton = Instance.new("TextButton")
+gunButton.Size = UDim2.new(1, -30, 0, 40)
+gunButton.Position = UDim2.new(0, 15, 0, 100)
+gunButton.BackgroundColor3 = OFF
+gunButton.Text = "سحب المسدس"
+gunButton.TextColor3 = Color3.new(1, 1, 1)
+gunButton.Font = Enum.Font.SourceSansBold
+gunButton.TextSize = 22
+gunButton.Parent = menu
+Instance.new("UICorner", gunButton).CornerRadius = UDim.new(0, 8)
+addRainbowStroke(gunButton, 2, 0.3)
+gunButton.MouseButton1Click:Connect(function()
+    meow()
+    activateGun()
+end)
+
+local _, setAimState = makeToggle("ايم بوت", 155, function(s)
+    aimOn = s
+    speedRow.Visible = s and not settingsOpen
+    local targetHeight = s and H_BIG or H_SMALL
+    if not settingsOpen then
+        TweenService:Create(menu, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+            Size = UDim2.new(0, 200, 0, targetHeight)
+        }):Play()
     end
-    return b
-end
+end)
 
-local function makeLabel(page, text)
-    local l = Instance.new("TextLabel")
-    l.Size = UDim2.new(1, -14, 0, 24)
-    l.BackgroundTransparency = 1
-    l.Text = text
-    l.TextColor3 = Color3.fromRGB(210, 210, 210)
-    l.Font = Enum.Font.SourceSansBold
-    l.TextSize = 16
-    l.TextWrapped = true
-    l.LayoutOrder = nextOrder()
-    l.Parent = page
-    return l
-end
+-- زر الإعدادات بنفس تصميم أزرار القائمة
+local settingsButton = Instance.new("TextButton")
+settingsButton.Size = UDim2.new(1, -30, 0, 40)
+settingsButton.Position = UDim2.new(0, 15, 0, 210)
+settingsButton.BackgroundColor3 = Color3.fromRGB(60, 90, 200)
+settingsButton.Text = "إعدادات"
+settingsButton.TextColor3 = Color3.new(1, 1, 1)
+settingsButton.Font = Enum.Font.SourceSansBold
+settingsButton.TextSize = 22
+settingsButton.Parent = menu
+Instance.new("UICorner", settingsButton).CornerRadius = UDim.new(0, 8)
+addRainbowStroke(settingsButton, 2, 0.9)
 
--- الاختصارات
+-- صفحة ربط الأزرار بلوحة المفاتيح
+local waitingForBind = nil
 local keybinds = {
     esp = Enum.KeyCode.F,
     gun = Enum.KeyCode.G,
     aim = Enum.KeyCode.H,
+    menu = Enum.KeyCode.Unknown,
 }
-local actions = {}
-local bindList = {}
 
-local function makeToggle(id, text, callback)
-    local b = makeButton(curPage, text .. " : OFF", OFF, nil)
-    local state = false
-    local function setState(newState)
-        state = newState
-        b.Text = text .. (state and " : ON" or " : OFF")
-        b.BackgroundColor3 = state and ON or OFF
-        callback(state)
-    end
-    b.MouseButton1Click:Connect(function()
-        meow()
-        setState(not state)
-    end)
-    actions[id] = function() setState(not state) end
-    table.insert(bindList, {id, text})
-    return setState
-end
+-- لا تعرض الاختصارات الافتراضية؛ اعرض الاختصار فقط بعد أن يختاره اللاعب بنفسه.
+local customBindSelected = {
+    esp = false,
+    gun = false,
+    aim = false,
+    menu = false,
+}
 
-local function makeStepper(text, minV, maxV, step, default, onChange)
-    local row = Instance.new("Frame")
-    row.Size = UDim2.new(1, -14, 0, 36)
-    row.BackgroundTransparency = 1
-    row.LayoutOrder = nextOrder()
-    row.Parent = curPage
+local settingsFrame = Instance.new("Frame")
+settingsFrame.Size = UDim2.new(1, 0, 1, 0)
+settingsFrame.BackgroundTransparency = 1
+settingsFrame.Visible = false
+settingsFrame.Parent = menu
 
-    local value = default
-    local label = Instance.new("TextLabel")
-    label.Size = UDim2.new(1, -84, 1, 0)
-    label.Position = UDim2.new(0, 42, 0, 0)
-    label.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
-    label.TextColor3 = Color3.new(1, 1, 1)
-    label.Font = Enum.Font.SourceSansBold
-    label.TextSize = 17
-    label.Text = text .. ": " .. value
-    label.Parent = row
-    Instance.new("UICorner", label).CornerRadius = UDim.new(0, 8)
-    addRainbowStroke(label, 2)
+local settingsTitle = Instance.new("TextLabel")
+settingsTitle.Size = UDim2.new(1, -12, 0, 32)
+settingsTitle.Position = UDim2.new(0, 6, 0, 5)
+settingsTitle.BackgroundTransparency = 1
+settingsTitle.Text = "إعدادات الأزرار"
+settingsTitle.TextColor3 = Color3.new(1, 1, 1)
+settingsTitle.Font = Enum.Font.SourceSansBold
+settingsTitle.TextSize = 18
+settingsTitle.TextWrapped = true
+settingsTitle.TextXAlignment = Enum.TextXAlignment.Center
+settingsTitle.TextYAlignment = Enum.TextYAlignment.Center
+settingsTitle.Parent = settingsFrame
 
-    local function small(txt, pos, delta)
-        local b = Instance.new("TextButton")
-        b.Size = UDim2.new(0, 36, 1, 0)
-        b.Position = pos
-        b.BackgroundColor3 = BLUE
-        b.Text = txt
-        b.TextColor3 = Color3.new(1, 1, 1)
-        b.Font = Enum.Font.SourceSansBold
-        b.TextSize = 22
-        b.Parent = row
-        Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
-        addRainbowStroke(b, 2)
-        b.MouseButton1Click:Connect(function()
-            value = math.clamp(value + delta * step, minV, maxV)
-            label.Text = text .. ": " .. value
-            onChange(value)
-            meow()
-        end)
-    end
-    small("-", UDim2.new(0, 0, 0, 0), -1)
-    small("+", UDim2.new(1, -36, 0, 0), 1)
-end
+local function makeBindButton(action, label, y)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, -30, 0, 40)
+    b.Position = UDim2.new(0, 15, 0, y)
+    b.BackgroundColor3 = Color3.fromRGB(60, 90, 200)
+    b.TextColor3 = Color3.new(1, 1, 1)
+    b.Font = Enum.Font.SourceSansBold
+    b.TextSize = 16
+    b.TextWrapped = true
+    b.TextXAlignment = Enum.TextXAlignment.Center
+    b.TextYAlignment = Enum.TextYAlignment.Center
+    b.Parent = settingsFrame
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+    addRainbowStroke(b, 2, y / 300)
 
--- ========== الاقسام ==========
-makeTab("esp", "👁 الكشف")
-makeTab("combat", "🎯 القتال")
-makeTab("move", "🏃 الحركة")
-makeTab("protect", "🛡 الحماية")
-makeTab("fun", "🌀 تأثيرات")
-makeTab("char", "🧍 الشخصية")
-makeTab("players", "👥 لاعبين")
-makeTab("locs", "📍 المواقع")
-makeTab("world", "🌍 العالم")
-makeTab("hud", "🖥 الشاشة")
-makeTab("misc", "⚙ عام")
-makeTab("tools", "🛠 أدوات")
-makeTab("theme", "🎨 المظهر")
-makeTab("info", "📊 معلومات")
-makeTab("settings", "🔧 الإعدادات")
-
--- قسم الكشف
-useTab("esp")
-makeToggle("esp", "كشف اللاعبين", function(s)
-    espOn = s
-    if s then pcall(updateESP) else clearESP() end
-end)
-makeToggle("names", "اسماء + ادوار", function(s)
-    nameOn = s
-    if s then pcall(updateNames) else clearNames() end
-end)
-makeToggle("gunesp", "كشف المسدس", function(s)
-    gunEspOn = s
-    if not s then removeGunESP() end
-end)
-makeToggle("alert", "تنبيه الادوار (قاتل/شريف)", function(s)
-    alertOn = s
-    if s then lastMurd, lastSher = nil, nil else alertLabel.Visible = false end
-end)
-makeToggle("xray", "اشعة X (شفافية الجدران)", function(s)
-    xrayOn = s
-    setXray(s)
-end)
-makeToggle("coinesp", "كشف العملات", function(s)
-    coinEspOn = s
-    if not s then clearCoinESP() end
-end)
-
--- قسم القتال
-useTab("combat")
-gunButton = makeButton(curPage, "سحب المسدس", OFF, function() activateGun() end)
-actions.gun = function() activateGun() end
-table.insert(bindList, {"gun", "سحب المسدس"})
-makeToggle("aim", "ايم بوت", function(s) aimOn = s end)
-makeStepper("سرعة ايم", 1, 10, 1, aimSpeed, function(v) aimSpeed = v end)
-makeToggle("autogun", "سحب المسدس تلقائي", function(s) autoGunOn = s end)
-makeToggle("spectate", "مراقبة القاتل", function(s)
-    specOn = s
-    if not s then stopSpectate() end
-end)
-makeToggle("aimhead", "ايم على الراس", function(s) X.aimHead = s end)
-makeToggle("aimsheriff", "ايم فقط وانا شريف (معي مسدس)", function(s) X.aimOnlySheriff = s end)
-
--- قسم الحركة
-useTab("move")
-makeToggle("speed", "سرعة المشي", function(s)
-    speedOn = s
-    if not s then local h = getHum() if h then h.WalkSpeed = 16 end end
-end)
-makeStepper("السرعة", 16, 100, 4, walkSpeedVal, function(v) walkSpeedVal = v end)
-makeToggle("jump", "قفزة عالية", function(s)
-    jumpOn = s
-    if not s then local h = getHum() if h then h.JumpPower = 50 end end
-end)
-makeStepper("القفزة", 50, 200, 10, jumpVal, function(v) jumpVal = v end)
-makeToggle("infjump", "قفز لا نهائي", function(s) infJumpOn = s end)
-makeToggle("noclip", "اختراق الجدران", function(s)
-    noclipOn = s
-    if not s and LP.Character then
-        for _, n in ipairs({"HumanoidRootPart", "Torso", "UpperTorso", "LowerTorso", "Head"}) do
-            local p = LP.Character:FindFirstChild(n)
-            if p then p.CanCollide = true end
-        end
-    end
-end)
-makeToggle("fly", "طيران (Space فوق / Ctrl تحت)", function(s)
-    flyOn = s
-    if s then startFly() else stopFly() end
-end)
-makeStepper("سرعة الطيران", 20, 150, 10, flySpeed, function(v) flySpeed = v end)
-makeToggle("gravity", "جاذبية منخفضة", function(s)
-    gravityOn = s
-    if not s then workspace.Gravity = originalGravity end
-end)
-makeStepper("الجاذبية", 20, 190, 10, gravityVal, function(v) gravityVal = v end)
-makeToggle("clicktp", "انتقال بالضغط (Ctrl + كليك)", function(s) clickTpOn = s end)
-makeToggle("airwalk", "مشي على الهواء (Space/Ctrl)", function(s)
-    X.airWalkOn = s
-    if not s and X.airPlatform then X.airPlatform:Destroy() X.airPlatform = nil end
-end)
-makeToggle("freeze", "تجميد الشخصية", function(s)
-    X.freezeOn = s
-    if not s then local r = getHRP() if r then r.Anchored = false end end
-end)
-
--- قسم عام
-useTab("misc")
-makeToggle("coins", "جمع العملات تلقائي", function(s) coinOn = s end)
-makeToggle("fullbright", "اضاءة كاملة", function(s)
-    fullbrightOn = s
-    setFullbright(s)
-end)
-makeToggle("fov", "تكبير الرؤية FOV", function(s)
-    fovOn = s
-    if not s and workspace.CurrentCamera then workspace.CurrentCamera.FieldOfView = 70 end
-end)
-makeStepper("FOV", 70, 120, 5, fovVal, function(v) fovVal = v end)
-makeToggle("afk", "مضاد AFK", function(s) afkOn = s end)
-makeToggle("time", "تغيير وقت اليوم", function(s) timeOn = s end)
-makeStepper("الساعة", 0, 24, 1, timeVal, function(v) timeVal = v end)
-
-useTab("tools")
-makeToggle("zoom", "فتح الزوم (ابعاد الكاميرا)", function(s)
-    zoomOn = s
-    LP.CameraMaxZoomDistance = s and 1000 or 128
-end)
-makeToggle("lowgfx", "تقليل الجرافيك (FPS اعلى)", function(s)
-    lowGfxOn = s
-    setLowGfx(s)
-end)
-makeButton(curPage, "إعادة الشخصية", OFF, function()
-    local h = getHum()
-    if h then h.Health = 0 end
-end)
-makeButton(curPage, "إعادة دخول السيرفر", BLUE, function()
-    pcall(function() TeleportService:Teleport(game.PlaceId, LP) end)
-end)
-makeToggle("mute", "كتم اصوات اللعبة", function(s) pcall(X.setMute, s) end)
-if setfpscap then
-    makeToggle("fpscap", "فتح حد الفريمات", function(s) pcall(setfpscap, s and 999 or 60) end)
-end
-if setclipboard then
-    makeButton(curPage, "نسخ اسم القاتل", BLUE, function()
-        local m = getMurderer()
-        if m then pcall(setclipboard, m.DisplayName) end
-    end)
-end
-
--- قسم الحماية
-useTab("protect")
-makeToggle("god", "عدم الموت (تجريبي)", function(s)
-    godOn = s
-    if s then applyGod() else removeGod() end
-end)
-makeToggle("evade", "هروب تلقائي من القاتل", function(s) evadeOn = s end)
-makeStepper("مسافة الهروب", 8, 40, 2, evadeDist, function(v) evadeDist = v end)
-makeToggle("warn", "تحذير اقتراب القاتل", function(s)
-    warnOn = s
-    if not s then warnLabel.Visible = false end
-end)
-makeToggle("antivoid", "حماية من السقوط", function(s) antiVoidOn = s end)
-makeLabel(curPage, "⚠ عدم الموت من جهتك فقط")
-makeLabel(curPage, "وقد لا يمنع السيرفر من قتلك")
-
--- قسم التأثيرات
-useTab("fun")
-makeToggle("spin", "دوران الشخصية", function(s)
-    spinOn = s
-    if not s then local h = getHum() if h then h.AutoRotate = true end end
-end)
-makeStepper("سرعة الدوران", 5, 90, 5, spinSpeed, function(v) spinSpeed = v end)
-makeToggle("spinrev", "دوران عكسي", function(s) spinReverse = s end)
-makeToggle("bhop", "قفز تلقائي مستمر", function(s) bhopOn = s end)
-
--- قسم اللاعبين
-useTab("players")
-local selLabel = makeLabel(curPage, "اللاعب: —")
-local function refreshSel()
-    local p = getSelected()
-    selLabel.Text = p and ("اللاعب: " .. p.DisplayName .. " [" .. ROLE_NAMES[getRole(p)] .. "]") or "ما في لاعبين"
-end
-makeButton(curPage, "اللاعب التالي ▶", BLUE, function()
-    selectedIdx = selectedIdx + 1
-    if selectedIdx > #getOtherPlayers() then selectedIdx = 1 end
-    refreshSel()
-end)
-makeButton(curPage, "تحديث الدور", BLUE, refreshSel)
-makeToggle("selspec", "مراقبة اللاعب المحدد", function(s)
-    selSpecOn = s
-    if not s then stopSpectate() end
-end)
-makeButton(curPage, "الانتقال للاعب المحدد", OFF, function()
-    local p = getSelected()
-    local h = p and p.Character and p.Character:FindFirstChild("HumanoidRootPart")
-    local me = getHRP()
-    if h and me then me.CFrame = h.CFrame + Vector3.new(0, 3, 0) end
-end)
-refreshSel()
-
--- قسم المظهر
-useTab("theme")
-makeStepper("سرعة الرينبو", 1, 10, 1, rainbowSpeed, function(v) rainbowSpeed = v end)
-makeStepper("شفافية القائمة", 0, 8, 1, 0, function(v)
-    menuAlpha = v / 10
-    if menu.Visible then menu.BackgroundTransparency = menuAlpha end
-end)
-makeToggle("solidbg", "خلفية ثابتة (بدون رينبو)", function(s) menuRainbow = not s end)
-
--- قسم المعلومات
-useTab("info")
-local infoLabels = {}
-for _, k in ipairs({"fps", "ping", "players", "role", "murd", "sher"}) do
-    infoLabels[k] = makeLabel(curPage, "...")
-end
-task.spawn(function()
-    while gui.Parent do
-        task.wait(0.5)
-        if menu.Visible and currentTab == "info" then
-            local m, sh
-            for _, plr in ipairs(Players:GetPlayers()) do
-                local r = getRole(plr)
-                if r == "Murderer" then m = plr elseif r == "Sheriff" then sh = plr end
-            end
-            local ok, ping = pcall(function() return LP:GetNetworkPing() * 1000 end)
-            infoLabels.fps.Text = "FPS: " .. math.floor(fpsValue)
-            infoLabels.ping.Text = "Ping: " .. (ok and math.floor(ping) or "?") .. " ms"
-            infoLabels.players.Text = "عدد اللاعبين: " .. #Players:GetPlayers()
-            infoLabels.role.Text = "دورك: " .. ROLE_NAMES[getRole(LP)]
-            infoLabels.murd.Text = "القاتل: " .. (m and m.DisplayName or "—")
-            infoLabels.sher.Text = "الشريف: " .. (sh and sh.DisplayName or "—")
-        end
-    end
-end)
-
--- قسم الشخصية
-useTab("char")
-makeToggle("chartrans", "شخصية شفافة", function(s)
-    X.charTransOn = s
-    if not s then X.restoreChar() end
-end)
-makeToggle("charneon", "شخصية نيون", function(s)
-    X.charNeonOn = s
-    if not s then X.restoreChar() end
-end)
-makeToggle("charrainbow", "شخصية رينبو", function(s)
-    X.charRainbowOn = s
-    if not s then X.restoreChar() end
-end)
-makeToggle("firstperson", "منظور الشخص الاول", function(s)
-    LP.CameraMode = s and Enum.CameraMode.LockFirstPerson or Enum.CameraMode.Classic
-end)
-makeLabel(curPage, "التأثيرات تظهر عندك فقط")
-
--- قسم المواقع
-useTab("locs")
-for i = 1, 3 do
-    makeButton(curPage, "💾 حفظ المكان " .. i, BLUE, function()
-        local r = getHRP()
-        if r then X.savedPos[i] = r.CFrame end
-    end)
-    makeButton(curPage, "📍 انتقال للمكان " .. i, OFF, function()
-        local r = getHRP()
-        if r and X.savedPos[i] then r.CFrame = X.savedPos[i] end
-    end)
-end
-makeButton(curPage, "⬇ نزول للأرض", BLUE, function()
-    local r = getHRP()
-    if not r then return end
-    local ignore = {LP.Character}
-    if X.airPlatform then table.insert(ignore, X.airPlatform) end
-    local params = RaycastParams.new()
-    params.FilterDescendantsInstances = ignore
-    params.FilterType = Enum.RaycastFilterType.Exclude
-    local hit = workspace:Raycast(r.Position, Vector3.new(0, -1000, 0), params)
-    if hit then r.CFrame = CFrame.new(hit.Position + Vector3.new(0, 4, 0)) end
-end)
-
--- قسم العالم
-useTab("world")
-makeToggle("bright", "سطوع قوي", function(s)
-    X.brightOn = s
-    if not s then Lighting.Brightness = X.originalBrightness end
-end)
-makeStepper("السطوع", 1, 10, 1, X.brightVal, function(v) X.brightVal = v end)
-makeToggle("nofog", "ازالة الضباب", function(s)
-    X.noFogOn = s
-    if not s then Lighting.FogEnd = X.originalFogEnd end
-end)
-makeToggle("noshadow", "ازالة الظلال", function(s) Lighting.GlobalShadows = not s end)
-do
-    local ambientList = {
-        {"الافتراضي", false},
-        {"احمر", Color3.fromRGB(255, 70, 70)},
-        {"ازرق", Color3.fromRGB(70, 120, 255)},
-        {"بنفسجي", Color3.fromRGB(170, 70, 255)},
-        {"اخضر", Color3.fromRGB(70, 255, 120)},
-    }
-    local idx = 1
-    local btn
-    btn = makeButton(curPage, "لون الجو: الافتراضي", BLUE, function()
-        idx = idx % #ambientList + 1
-        local a = ambientList[idx]
-        Lighting.Ambient = a[2] or X.originalAmbient
-        btn.Text = "لون الجو: " .. a[1]
-    end)
-end
-
--- قسم الشاشة
-useTab("hud")
-makeToggle("hudfps", "عرض FPS و Ping", function(s) X.hudFpsOn = s end)
-makeToggle("hudrole", "عرض دورك", function(s) X.hudRoleOn = s end)
-makeToggle("arrow", "سهم اتجاه القاتل", function(s) X.arrowOn = s end)
-
--- قسم الاعدادات
-useTab("settings")
-makeLabel(curPage, "اضغط على الميزة ثم اختر زر | Esc الغاء | Delete مسح")
-
-local function makeBindButton(id, label)
-    local b = makeButton(curPage, label, BLUE, nil)
     local function refresh()
-        local k = keybinds[id]
-        b.Text = k and (label .. " : " .. k.Name) or label
+        if customBindSelected[action] then
+            b.Text = label .. " : " .. keybinds[action].Name
+        else
+            b.Text = label
+        end
     end
     refresh()
-    refreshers[id] = refresh
     b.MouseButton1Click:Connect(function()
-        waitingForBind = id
+        waitingForBind = action
         b.Text = "اضغط زر من الكيبورد"
         meow()
     end)
+    return refresh
 end
 
-makeBindButton("menu", "فتح / إغلاق القائمة")
-for _, item in ipairs(bindList) do
-    makeBindButton(item[1], item[2])
-end
+local refreshEspBind = makeBindButton("esp", "كشف اللاعبين", 45)
+local refreshGunBind = makeBindButton("gun", "سحب المسدس", 95)
+local refreshAimBind = makeBindButton("aim", "ايم بوت", 145)
+local refreshMenuBind = makeBindButton("menu", "فتح / إغلاق القائمة", 195)
 
+-- خيار Aim يفتح صفحة اختيار شكل مؤشر الماوس
+local aimStyleButton = Instance.new("TextButton")
+aimStyleButton.Size = UDim2.new(1, -30, 0, 38)
+aimStyleButton.Position = UDim2.new(0, 15, 0, 240)
+aimStyleButton.BackgroundColor3 = Color3.fromRGB(60, 90, 200)
+aimStyleButton.Text = "Aim"
+aimStyleButton.TextColor3 = Color3.new(1, 1, 1)
+aimStyleButton.Font = Enum.Font.SourceSansBold
+aimStyleButton.TextSize = 19
+aimStyleButton.Parent = settingsFrame
+Instance.new("UICorner", aimStyleButton).CornerRadius = UDim.new(0, 8)
+addRainbowStroke(aimStyleButton, 2, 0.8)
+
+local backButton = Instance.new("TextButton")
+backButton.Size = UDim2.new(1, -30, 0, 38)
+backButton.Position = UDim2.new(0, 15, 0, 285)
+backButton.BackgroundColor3 = OFF
+backButton.Text = "رجوع"
+backButton.TextColor3 = Color3.new(1, 1, 1)
+backButton.Font = Enum.Font.SourceSansBold
+backButton.TextSize = 20
+backButton.Parent = settingsFrame
+Instance.new("UICorner", backButton).CornerRadius = UDim.new(0, 8)
+addRainbowStroke(backButton, 2, 0.3)
+
+-- صفحة أشكال مؤشر الماوس
+local cursorFrame = Instance.new("Frame")
+cursorFrame.Size = UDim2.new(1, 0, 1, 0)
+cursorFrame.BackgroundTransparency = 1
+cursorFrame.Visible = false
+cursorFrame.Position = UDim2.new(0, 0, 0, 0)
+cursorFrame.Parent = menu
+
+local cursorTitle = Instance.new("TextLabel")
+cursorTitle.Size = UDim2.new(1, -12, 0, 32)
+cursorTitle.Position = UDim2.new(0, 6, 0, 5)
+cursorTitle.BackgroundTransparency = 1
+cursorTitle.Text = "Choose Mouse Cursor"
+cursorTitle.TextColor3 = Color3.new(1, 1, 1)
+cursorTitle.Font = Enum.Font.SourceSansBold
+cursorTitle.TextSize = 17
+cursorTitle.Parent = cursorFrame
+
+-- مؤشرات Roblox الأصلية فقط (بدون رموز مرسومة فوق الشاشة).
 local playerMouse = LP:GetMouse()
 local cursorChoices = {
-    {name = "الافتراضي", icon = ""},
     {name = "Classic 2016", icon = "rbxasset://textures/ArrowCursor.png"},
     {name = "Classic Arrow", icon = "rbxasset://textures/ArrowFarCursor.png"},
 }
-local cursorIndex = 1
-local cursorBtn
-cursorBtn = makeButton(curPage, "المؤشر: " .. cursorChoices[1].name, BLUE, function()
-    cursorIndex = cursorIndex % #cursorChoices + 1
-    local c = cursorChoices[cursorIndex]
+local selectedCursor = nil
+local cursorButtons = {}
+local function applyCursor(choice)
+    selectedCursor = choice.name
     UserInputService.MouseIconEnabled = true
-    playerMouse.Icon = c.icon
-    cursorBtn.Text = "المؤشر: " .. c.name
+    playerMouse.Icon = choice.icon
+    for _, item in ipairs(cursorButtons) do
+        item.BackgroundColor3 = (item.Name == choice.name) and Color3.fromRGB(35, 145, 105) or Color3.fromRGB(60, 90, 200)
+    end
+end
+for i, choice in ipairs(cursorChoices) do
+    local b = Instance.new("TextButton")
+    b.Name = choice.name
+    b.Size = UDim2.new(1, -30, 0, 34)
+    b.Position = UDim2.new(0, 15, 0, 42 + (i-1)*39)
+    b.BackgroundColor3 = Color3.fromRGB(60, 90, 200)
+    b.Text = choice.name
+    b.TextColor3 = Color3.new(1,1,1)
+    b.Font = Enum.Font.SourceSansBold
+    b.TextSize = 17
+    b.Parent = cursorFrame
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
+    addRainbowStroke(b, 2, i/10)
+
+    local preview = Instance.new("ImageLabel")
+    preview.Name = "CursorPreview"
+    preview.BackgroundTransparency = 1
+    preview.Size = UDim2.fromOffset(24, 24)
+    preview.Position = UDim2.new(0, 9, 0.5, -12)
+    preview.Image = choice.icon
+    preview.ScaleType = Enum.ScaleType.Fit
+    preview.Parent = b
+
+    cursorButtons[#cursorButtons+1] = b
+    b.MouseButton1Click:Connect(function() applyCursor(choice); meow() end)
+end
+
+local cursorBackButton = Instance.new("TextButton")
+cursorBackButton.Size = UDim2.new(1, -30, 0, 34)
+cursorBackButton.Position = UDim2.new(0, 15, 0, 135)
+cursorBackButton.BackgroundColor3 = OFF
+cursorBackButton.Text = "Back"
+cursorBackButton.TextColor3 = Color3.new(1,1,1)
+cursorBackButton.Font = Enum.Font.SourceSansBold
+cursorBackButton.TextSize = 18
+cursorBackButton.Parent = cursorFrame
+Instance.new("UICorner", cursorBackButton).CornerRadius = UDim.new(0, 8)
+addRainbowStroke(cursorBackButton, 2, 0.3)
+
+local pageTweenInfo = TweenInfo.new(0.34, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+local pageBusy = false
+local PAGE_SHIFT = 0.12
+
+-- حفظ مواقع عناصر الصفحة الرئيسية لتحريكها بدون تغيير تخطيطها الأصلي.
+local mainPagePositions = {}
+local function getMainPageElements()
+    local elements = {}
+    for _, child in ipairs(menu:GetChildren()) do
+        -- صفحات الإعدادات والمؤشرات صفحات مستقلة، وليست عناصر من الصفحة الرئيسية.
+        -- استبعاد cursorFrame مهم حتى لا يقوم tweenMainPage بإظهاره فوق بقية الصفحات.
+        if child:IsA("GuiObject") and child ~= settingsFrame and child ~= cursorFrame then
+            elements[#elements + 1] = child
+            if not mainPagePositions[child] then
+                mainPagePositions[child] = child.Position
+            end
+        end
+    end
+    return elements
+end
+
+local function tweenMainPage(direction, makeVisible)
+    local tweens = {}
+    for _, element in ipairs(getMainPageElements()) do
+        local original = mainPagePositions[element]
+        if makeVisible then
+            element.Visible = true
+            element.Position = UDim2.new(
+                original.X.Scale - PAGE_SHIFT, original.X.Offset,
+                original.Y.Scale, original.Y.Offset
+            )
+            tweens[#tweens + 1] = TweenService:Create(element, pageTweenInfo, {
+                Position = original
+            })
+        else
+            tweens[#tweens + 1] = TweenService:Create(element, pageTweenInfo, {
+                Position = UDim2.new(
+                    original.X.Scale + direction * PAGE_SHIFT, original.X.Offset,
+                    original.Y.Scale, original.Y.Offset
+                )
+            })
+        end
+    end
+    for _, tween in ipairs(tweens) do tween:Play() end
+    if tweens[1] then tweens[1].Completed:Wait() end
+    if not makeVisible then
+        for _, element in ipairs(getMainPageElements()) do
+            element.Visible = false
+            element.Position = mainPagePositions[element]
+        end
+    end
+end
+
+local function showMainPage()
+    if pageBusy then return end
+    pageBusy = true
+    settingsOpen = false
+    waitingForBind = nil
+
+    -- اقفل صفحة المؤشرات بالكامل قبل الرجوع للقائمة الرئيسية.
+    cursorFrame.Active = false
+    cursorFrame.Visible = false
+    cursorFrame.Position = UDim2.new(0, 0, 0, 0)
+    settingsFrame.Visible = true
+
+    local slideOut = TweenService:Create(settingsFrame, pageTweenInfo, {
+        Position = UDim2.new(PAGE_SHIFT, 0, 0, 0)
+    })
+    slideOut:Play()
+    slideOut.Completed:Wait()
+    settingsFrame.Visible = false
+    settingsFrame.Position = UDim2.new(0, 0, 0, 0)
+
+    local targetHeight = aimOn and H_BIG or H_SMALL
+    local resize = TweenService:Create(menu, pageTweenInfo, {
+        Size = UDim2.new(0, 200, 0, targetHeight)
+    })
+    resize:Play()
+    tweenMainPage(-1, true)
+    -- تأكيد أن صفحة الماوسات لا تظهر مع الصفحة الرئيسية.
+    cursorFrame.Active = false
+    cursorFrame.Visible = false
+    cursorFrame.Position = UDim2.new(0, 0, 0, 0)
+    settingsFrame.Visible = false
+    settingsFrame.Position = UDim2.new(0, 0, 0, 0)
+    resize.Completed:Wait()
+    speedRow.Visible = aimOn
+    pageBusy = false
+end
+
+settingsButton.MouseButton1Click:Connect(function()
+    if pageBusy then return end
+    pageBusy = true
+    settingsOpen = true
+    waitingForBind = nil
+
+    -- خروج عناصر القائمة الرئيسية بالتزامن، ثم دخول الإعدادات.
+    local mainOut = {}
+    for _, element in ipairs(getMainPageElements()) do
+        local original = mainPagePositions[element]
+        mainOut[#mainOut + 1] = TweenService:Create(element, pageTweenInfo, {
+            Position = UDim2.new(
+                original.X.Scale - PAGE_SHIFT, original.X.Offset,
+                original.Y.Scale, original.Y.Offset
+            )
+        })
+    end
+    for _, tween in ipairs(mainOut) do tween:Play() end
+    if mainOut[1] then mainOut[1].Completed:Wait() end
+    for _, element in ipairs(getMainPageElements()) do
+        element.Visible = false
+        element.Position = mainPagePositions[element]
+    end
+
+    menu.Size = UDim2.new(0, 200, 0, 325)
+    cursorFrame.Active = false
+    cursorFrame.Visible = false
+    cursorFrame.Position = UDim2.new(0, 0, 0, 0)
+    settingsFrame.Visible = true
+    settingsFrame.Position = UDim2.new(PAGE_SHIFT, 0, 0, 0)
+    meow()
+    local slideIn = TweenService:Create(settingsFrame, pageTweenInfo, {
+        Position = UDim2.new(0, 0, 0, 0)
+    })
+    slideIn:Play()
+    slideIn.Completed:Wait()
+    pageBusy = false
 end)
 
-selectTab("esp")
+aimStyleButton.MouseButton1Click:Connect(function()
+    if pageBusy then return end
+    pageBusy = true
+    local out = TweenService:Create(settingsFrame, pageTweenInfo, {Position = UDim2.new(-PAGE_SHIFT, 0, 0, 0)})
+    out:Play(); out.Completed:Wait()
+    settingsFrame.Visible = false
+    settingsFrame.Position = UDim2.new(0, 0, 0, 0)
 
--- ========== فتح / اغلاق القائمة ==========
-local menuIsOpen, isTweening = false, false
+    cursorFrame.Visible = true
+    cursorFrame.Active = true
+    cursorFrame.Position = UDim2.new(PAGE_SHIFT, 0, 0, 0)
+    local incoming = TweenService:Create(cursorFrame, pageTweenInfo, {Position = UDim2.new(0, 0, 0, 0)})
+    incoming:Play(); incoming.Completed:Wait()
+    pageBusy = false
+    meow()
+end)
+
+cursorBackButton.MouseButton1Click:Connect(function()
+    if pageBusy then return end
+    pageBusy = true
+    local out = TweenService:Create(cursorFrame, pageTweenInfo, {Position = UDim2.new(PAGE_SHIFT, 0, 0, 0)})
+    out:Play(); out.Completed:Wait()
+    cursorFrame.Active = false
+    cursorFrame.Visible = false
+    cursorFrame.Position = UDim2.new(0, 0, 0, 0)
+
+    settingsFrame.Visible = true
+    settingsFrame.Position = UDim2.new(-PAGE_SHIFT, 0, 0, 0)
+    local incoming = TweenService:Create(settingsFrame, pageTweenInfo, {Position = UDim2.new(0, 0, 0, 0)})
+    incoming:Play(); incoming.Completed:Wait()
+    pageBusy = false
+    meow()
+end)
+
+backButton.MouseButton1Click:Connect(function()
+    showMainPage()
+    meow()
+end)
 
 local function toggleMenu()
     if isTweening then return end
     isTweening = true
     meow()
+
     if not menuIsOpen then
         menuIsOpen = true
-        menuW, menuH = getMenuSize()
         menu.Visible = true
+        if settingsOpen then
+            -- لا تعِد فتح صفحة المؤشرات بعد إغلاق القائمة؛ ارجع للإعدادات.
+            cursorFrame.Active = false
+            cursorFrame.Visible = false
+            cursorFrame.Position = UDim2.new(0, 0, 0, 0)
+            settingsFrame.Visible = true
+            settingsFrame.Position = UDim2.new(0, 0, 0, 0)
+        end
         menu.Size = UDim2.new(0, 0, 0, 0)
         menu.BackgroundTransparency = 1
+
+        local targetHeight = settingsOpen and 325 or (aimOn and H_BIG or H_SMALL)
         local tw = TweenService:Create(menu, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-            Size = UDim2.new(0, menuW, 0, menuH),
-            BackgroundTransparency = menuAlpha,
+            Size = UDim2.new(0, 200, 0, targetHeight),
+            BackgroundTransparency = 0
         })
         tw:Play()
-        tw.Completed:Connect(function() isTweening = false end)
+        tw.Completed:Connect(function()
+            isTweening = false
+        end)
     else
         menuIsOpen = false
+        -- أخفِ صفحة الماوسات عند إغلاق القائمة حتى لا تبقى ظاهرة عند فتحها مجدداً.
+        if cursorFrame.Visible then
+            cursorFrame.Active = false
+            cursorFrame.Visible = false
+            cursorFrame.Position = UDim2.new(0, 0, 0, 0)
+            if settingsOpen then
+                settingsFrame.Visible = true
+                settingsFrame.Position = UDim2.new(0, 0, 0, 0)
+            end
+        end
         local tw = TweenService:Create(menu, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
             Size = UDim2.new(0, 0, 0, 0),
-            BackgroundTransparency = 1,
+            BackgroundTransparency = 1
         })
         tw:Play()
         tw.Completed:Connect(function()
@@ -1519,87 +1152,75 @@ local function toggleMenu()
     end
 end
 
-openBtn.MouseButton1Click:Connect(toggleMenu)
-
 gui.Destroying:Connect(function()
     UserInputService.MouseIconEnabled = true
     playerMouse.Icon = ""
-    stopFly()
-    stopSpectate()
-    setXray(false)
-    clearCoinESP()
-    if godOn then removeGod() end
-    X.restoreChar()
-    if X.airPlatform then X.airPlatform:Destroy() end
-    local hr0 = getHRP()
-    if hr0 then hr0.Anchored = false end
-    LP.CameraMode = Enum.CameraMode.Classic
-    pcall(X.setMute, false)
-    Lighting.Brightness = X.originalBrightness
-    Lighting.FogEnd = X.originalFogEnd
-    local h0 = getHum()
-    if h0 then h0.AutoRotate = true end
-    workspace.Gravity = originalGravity
-    LP.CameraMaxZoomDistance = 128
-    clearESP()
-    clearNames()
-    removeGunESP()
-    if fullbrightOn then setFullbright(false) end
 end)
 
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
-    if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+    local isKeyboard = input.UserInputType == Enum.UserInputType.Keyboard
+    if not isKeyboard then return end
 
+    -- أثناء اختيار الاختصار، التقط الزر ولا تنفذ أي وظيفة أخرى.
     if waitingForBind then
-        local id = waitingForBind
-        local k = input.KeyCode
-        if k == Enum.KeyCode.Escape then
+        local pressedKey = input.KeyCode
+        if pressedKey == Enum.KeyCode.Escape then
             waitingForBind = nil
-        elseif k == Enum.KeyCode.Delete then
-            keybinds[id] = nil
-            waitingForBind = nil
-        elseif k ~= Enum.KeyCode.Unknown then
-            keybinds[id] = k
-            waitingForBind = nil
+            refreshEspBind()
+            refreshGunBind()
+            refreshAimBind()
+            refreshMenuBind()
+            return
         end
-        for _, r in pairs(refreshers) do r() end
+        if pressedKey ~= Enum.KeyCode.Unknown then
+            keybinds[waitingForBind] = pressedKey
+            customBindSelected[waitingForBind] = true
+            waitingForBind = nil
+            refreshEspBind()
+            refreshGunBind()
+            refreshAimBind()
+            refreshMenuBind()
+        end
         return
     end
 
-    if keybinds.menu and input.KeyCode == keybinds.menu then
+    -- اختصار فتح/إغلاق القائمة يعمل حتى لو كانت صفحة الإعدادات ظاهرة.
+    if customBindSelected.menu and input.KeyCode == keybinds.menu then
         toggleMenu()
         return
     end
 
-    if gameProcessed or currentTab == "settings" and menuIsOpen then return end
-    for id, key in pairs(keybinds) do
-        if key == input.KeyCode and actions[id] then
-            actions[id]()
-        end
+    if gameProcessed or settingsOpen then return end
+    if input.KeyCode == keybinds.esp then
+        setEspState(not espOn)
+    elseif input.KeyCode == keybinds.gun then
+        activateGun()
+    elseif input.KeyCode == keybinds.aim then
+        setAimState(not aimOn)
     end
 end)
 
--- ========== انتقال بالضغط ==========
-local clickMouse = LP:GetMouse()
-UserInputService.InputBegan:Connect(function(input, gp)
-    if gp or not clickTpOn then return end
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-        and UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then
-        local hrp = getHRP()
-        if hrp and clickMouse.Hit then
-            hrp.CFrame = CFrame.new(clickMouse.Hit.Position + Vector3.new(0, 3, 0))
-        end
-    end
-end)
+-- ========== فتح وإغلاق القائمة بسلاسة تامة من المنتصف مع تقليم المحتوى ==========
 
--- ========== رينبو ==========
+openBtn.MouseButton1Click:Connect(toggleMenu)
+
+
 RunService.RenderStepped:Connect(function()
-    local t = tick() * 0.1 * rainbowSpeed
+
+    local t = tick() * 0.3
+
     for _, item in ipairs(rainbowStrokes) do
+
         item[1].Color = Color3.fromHSV((t + item[2]) % 1, 1, 1)
+
     end
+
     for _, item in ipairs(rainbowTexts) do
+
         item[1].TextColor3 = Color3.fromHSV((t + item[2]) % 1, 1, 1)
+
     end
-    menu.BackgroundColor3 = menuRainbow and Color3.fromHSV(t % 1, 0.6, 0.3) or Color3.fromRGB(25, 25, 30)
+
+    menu.BackgroundColor3 = Color3.fromHSV(t % 1, 0.6, 0.3)
+
 end)
